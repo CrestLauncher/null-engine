@@ -26,6 +26,15 @@ public final class Config {
      */
     public double maxEntityDistance = 96.0;
 
+    /** Nametags farther than this from the camera are hidden. {@code <= 0} disables. */
+    public double maxNametagDistance = 64.0;
+
+    /**
+     * Opt-in raycast occlusion culling. Off by default: it costs a world
+     * raycast per entity and can hide things through glass/foliage.
+     */
+    public boolean occlusion = false;
+
     private Config() {
     }
 

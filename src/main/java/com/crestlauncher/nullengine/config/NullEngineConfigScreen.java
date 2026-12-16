@@ -9,22 +9,31 @@ import net.minecraft.network.chat.Component;
 /**
  * In-game settings screen, opened from ModMenu's "Config" button.
  *
- * <p>Changes apply immediately (the culling mixin reads {@link Config#get()}
+ * <p>Changes apply immediately (the culling mixins read {@link Config#get()}
  * every frame) and are written to {@code config/nullengine.json} on Done.
  */
 public class NullEngineConfigScreen extends Screen {
-    private static final int MAX_DISTANCE = 256;
+    private static final int MAX_ENTITY_DISTANCE = 256;
+    private static final int MAX_NAMETAG_DISTANCE = 128;
 
     private final Screen parent;
     private boolean enabled;
-    private int distance;
+    private int entityDistance;
+    private int nametagDistance;
+    private boolean occlusion;
 
     public NullEngineConfigScreen(Screen parent) {
         super(Component.literal("NULL Engine"));
         this.parent = parent;
         Config cfg = Config.get();
         this.enabled = cfg.enabled;
-        this.distance = Math.max(0, Math.min(MAX_DISTANCE, (int) Math.round(cfg.maxEntityDistance)));
+        this.entityDistance = clamp(cfg.maxEntityDistance, MAX_ENTITY_DISTANCE);
+        this.nametagDistance = clamp(cfg.maxNametagDistance, MAX_NAMETAG_DISTANCE);
+        this.occlusion = cfg.occlusion;
+    }
+
+    private static int clamp(double value, int max) {
+        return Math.max(0, Math.min(max, (int) Math.round(value)));
     }
 
     @Override
@@ -32,48 +41,55 @@ public class NullEngineConfigScreen extends Screen {
         int cx = this.width / 2;
         int y = this.height / 4;
 
-        this.addRenderableWidget(Button.builder(toggleLabel(), button -> {
+        this.addRenderableWidget(Button.builder(enabledLabel(), button -> {
             this.enabled = !this.enabled;
-            button.setMessage(toggleLabel());
+            button.setMessage(enabledLabel());
         }).bounds(cx - 100, y, 200, 20).build());
 
-        this.addRenderableWidget(new AbstractSliderButton(cx - 100, y + 28, 200, 20,
-                distanceLabel(), distance / (double) MAX_DISTANCE) {
+        this.addRenderableWidget(new DistanceSlider(cx - 100, y + 28, 200, 20,
+                entityDistance, MAX_ENTITY_DISTANCE, "Entity distance") {
             @Override
-            protected void updateMessage() {
-                setMessage(distanceLabel());
-            }
-
-            @Override
-            protected void applyValue() {
-                distance = (int) Math.round(this.value * MAX_DISTANCE);
+            void set(int value) {
+                entityDistance = value;
             }
         });
+
+        this.addRenderableWidget(new DistanceSlider(cx - 100, y + 52, 200, 20,
+                nametagDistance, MAX_NAMETAG_DISTANCE, "Nametag distance") {
+            @Override
+            void set(int value) {
+                nametagDistance = value;
+            }
+        });
+
+        this.addRenderableWidget(Button.builder(occlusionLabel(), button -> {
+            this.occlusion = !this.occlusion;
+            button.setMessage(occlusionLabel());
+        }).bounds(cx - 100, y + 76, 200, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Done"), button -> {
             Config cfg = Config.get();
             cfg.enabled = enabled;
-            cfg.maxEntityDistance = distance;
+            cfg.maxEntityDistance = entityDistance;
+            cfg.maxNametagDistance = nametagDistance;
+            cfg.occlusion = occlusion;
             cfg.save();
             if (this.minecraft != null) {
                 this.minecraft.setScreen(parent);
             }
-        }).bounds(cx - 100, y + 64, 200, 20).build());
+        }).bounds(cx - 100, y + 108, 200, 20).build());
     }
 
-    private Component toggleLabel() {
+    private Component enabledLabel() {
         return Component.literal("Culling: " + (enabled ? "ON" : "OFF"));
     }
 
-    private Component distanceLabel() {
-        return Component.literal(distance == 0
-                ? "Entity distance: off (vanilla)"
-                : "Entity distance: " + distance + " blocks");
+    private Component occlusionLabel() {
+        return Component.literal("Occlusion culling: " + (occlusion ? "ON (expensive)" : "OFF"));
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // super.render draws the dim background and the widgets.
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 4 - 30, 0xFFFFFF);
         graphics.drawCenteredString(this.font,
@@ -85,6 +101,39 @@ public class NullEngineConfigScreen extends Screen {
     public void onClose() {
         if (this.minecraft != null) {
             this.minecraft.setScreen(parent);
+        }
+    }
+
+    /** Shared 0..max slider; a value of 0 means "off / vanilla". */
+    private abstract static class DistanceSlider extends AbstractSliderButton {
+        private final int max;
+        private final String label;
+
+        DistanceSlider(int x, int y, int width, int height, int value, int max, String label) {
+            super(x, y, width, height,
+                    Component.empty(), max <= 0 ? 0.0D : value / (double) max);
+            this.max = max;
+            this.label = label;
+            updateMessage();
+        }
+
+        abstract void set(int value);
+
+        private int current() {
+            return (int) Math.round(this.value * this.max);
+        }
+
+        @Override
+        protected void updateMessage() {
+            int value = current();
+            setMessage(Component.literal(value == 0
+                    ? this.label + ": off (vanilla)"
+                    : this.label + ": " + value + " blocks"));
+        }
+
+        @Override
+        protected void applyValue() {
+            set(current());
         }
     }
 }

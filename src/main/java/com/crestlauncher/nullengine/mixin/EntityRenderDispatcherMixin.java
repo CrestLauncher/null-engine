@@ -5,31 +5,35 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * M1: distance culling.
+ * The single gate vanilla uses before an entity is rendered.
  *
- * <p>Vanilla only rejects entities outside the view frustum. This gate also
- * rejects entities farther than a configurable distance, before the renderer
- * does any work for them — skipping the entity model, its nametag and its
- * shadow in one place.
+ * <p>M1: distance culling — reject entities farther than a configurable
+ * distance before any renderer work happens (skips model, nametag and shadow).
  *
- * <p>Behind-camera rejection is intentionally not duplicated here: the frustum
- * already excludes anything behind the near plane.
+ * <p>M4: optional occlusion culling — raycast from the camera to the entity
+ * and reject it when a solid block is in the way. Off by default.
+ *
+ * <p>The whole path is allocation-free in the common case (no new objects
+ * unless occlusion is enabled); that is M3's goal.
  */
 @Mixin(EntityRenderDispatcher.class)
 public class EntityRenderDispatcherMixin {
 
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
-    private void nullengine$distanceCull(Entity entity, Frustum frustum,
-                                         double camX, double camY, double camZ,
-                                         CallbackInfoReturnable<Boolean> cir) {
+    private void nullengine$cull(Entity entity, Frustum frustum,
+                                 double camX, double camY, double camZ,
+                                 CallbackInfoReturnable<Boolean> cir) {
         Config cfg = Config.get();
-        if (!cfg.enabled || cfg.maxEntityDistance <= 0.0D) {
+        if (!cfg.enabled) {
             return;
         }
 
@@ -40,9 +44,28 @@ public class EntityRenderDispatcherMixin {
             return;
         }
 
-        double max = cfg.maxEntityDistance;
-        if (entity.distanceToSqr(camX, camY, camZ) > max * max) {
-            cir.setReturnValue(false);
+        if (cfg.maxEntityDistance > 0.0D) {
+            double max = cfg.maxEntityDistance;
+            if (entity.distanceToSqr(camX, camY, camZ) > max * max) {
+                cir.setReturnValue(false);
+                return;
+            }
+        }
+
+        if (cfg.occlusion && mc.level != null) {
+            Vec3 from = mc.gameRenderer.getMainCamera().getPosition();
+            Vec3 to = entity.getBoundingBox().getCenter();
+            // Cheap close-range skip: don't raycast what is basically in front.
+            if (from.distanceToSqr(to) > 144.0D) {
+                HitResult hit = mc.level.clip(new ClipContext(
+                        from, to,
+                        ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE,
+                        entity));
+                if (hit.getType() == HitResult.Type.BLOCK) {
+                    cir.setReturnValue(false);
+                }
+            }
         }
     }
 }
