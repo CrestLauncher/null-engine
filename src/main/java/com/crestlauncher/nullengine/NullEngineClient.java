@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine;
 
+import com.crestlauncher.nullengine.config.Config;
 import net.fabricmc.api.ClientModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +18,7 @@ public final class NullEngineClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        Config.load();
         LOGGER.info("NULL Engine initialised — Nothing Unnecessary Loaded, Lazily.");
     }
 }
