@@ -6,8 +6,9 @@ A clean-room, client-side **entity-rendering optimization mod for Minecraft
 1.20.1 (Fabric)**. It reduces the cost of drawing entities — mobs, players,
 items, armor stands, nametags and shadows — without changing how the game looks.
 
-> Status: **M1 — distance culling.** Config lives at `config/nullengine.json`
-> (see below). See [`docs/ENGINE.md`](docs/ENGINE.md) for the full plan.
+> Status: **M1 — distance culling**, with an in-game settings screen (ModMenu →
+> NULL Engine → Config) and the same values in `config/nullengine.json`.
+> See [`docs/ENGINE.md`](docs/ENGINE.md) for the full plan.
 
 ## Why "NULL Engine"?
 
@@ -24,12 +25,15 @@ skip work for entities you cannot see, and defer what you do not need yet.
 
 ## Configuration
 
-`config/nullengine.json` is created on first launch:
+Open **Mods → NULL Engine → Config** in-game (via ModMenu), or edit
+`config/nullengine.json` directly:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Master switch for all optimizations |
 | `maxEntityDistance` | `96.0` | Entities farther than this (blocks) are not rendered; `<= 0` restores vanilla |
+
+Changes made in the in-game screen apply immediately; file edits need a restart.
 
 ## Building
 

@@ -51,4 +51,18 @@ public final class Config {
             NullEngineClient.LOGGER.warn("Could not read/write config; using defaults", e);
         }
     }
+
+    /** Persist the current values to {@code config/nullengine.json}. */
+    public void save() {
+        Path path = FabricLoader.getInstance().getConfigDir().resolve("nullengine.json");
+        try {
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, GSON.toJson(this));
+            NullEngineClient.LOGGER.info(
+                    "Config saved (enabled={}, maxEntityDistance={})",
+                    enabled, maxEntityDistance);
+        } catch (IOException e) {
+            NullEngineClient.LOGGER.warn("Could not save config", e);
+        }
+    }
 }
