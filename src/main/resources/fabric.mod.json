@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "nullengine",
+  "version": "${version}",
+  "name": "NULL Engine",
+  "description": "Nothing Unnecessary Loaded, Lazily. Entity-rendering optimizations for Minecraft.",
+  "authors": [
+    "Crest Launcher"
+  ],
+  "contact": {
+    "homepage": "https://github.com/CrestLauncher/null-engine",
+    "sources": "https://github.com/CrestLauncher/null-engine"
+  },
+  "license": "LGPL-3.0",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.crestlauncher.nullengine.NullEngineClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "~1.20.1",
+    "java": ">=17"
+  }
+}
