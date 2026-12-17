@@ -2,63 +2,70 @@
 
 **Nothing Unnecessary Loaded, Lazily.**
 
-A clean-room, client-side **entity-rendering optimization mod for Minecraft
-1.20.1 (Fabric)**. It reduces the cost of drawing entities — mobs, players,
-items, armor stands, nametags and shadows — without changing how the game looks.
+A clean-room, client-side **entity and block-entity rendering optimization mod
+for Minecraft 1.20.1 (Fabric, official Mojang mappings)**. Built for Crest
+Launcher without copying or decompiling any third-party client code.
 
-> Status: **1.0.0** — distance culling (M1), nametag LOD (M2), opt-in occlusion
-> culling (M4), and an in-game settings screen (ModMenu → NULL Engine → Config).
-> See [`docs/ENGINE.md`](docs/ENGINE.md) for the full plan.
-
-## Why "NULL Engine"?
-
-**N**othing **U**nnecessary **L**oaded, **L**azily — the design principle:
-skip work for entities you cannot see, and defer what you do not need yet.
-
-## Scope
-
-| In scope (v1) | Out of scope (later) |
-| --- | --- |
-| Minecraft 1.20.1, Fabric | 26.x / newest 1.21.x (new render pipeline) |
-| Entity culling + LOD | NeoForge / Forge / 1.8 |
-| Config + toggle | Block/chunk rendering, shaders |
+> Status: **1.2.0** — Phase 1 bug fixes (Mojang `isSolidRender`, full
+> `shouldShowName` override coverage, AABB corner/edge occlusion with tick
+> caching, Gradle wrapper scripts), Phase 2 opt-in GPU vertex-buffer caching &
+> shared-VBO instancing (armor stands, item frames, closed chests, signs with
+> text; Iris shader-pack auto-disable; memory cap & cleanup hooks), Phase 3
+> opt-in nametag text-width caching, and Phase 4 benchmark scripts. Defaults
+> remain lossless. See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) and
+> [`scripts/README.md`](scripts/README.md).
 
 ## Configuration
 
-Open **Mods → NULL Engine → Config** in-game (via ModMenu), or edit
-`config/nullengine.json` directly:
+Open **Mods → NULL Engine → Config** (via ModMenu) or edit
+`config/nullengine.json`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Master switch for all optimizations |
-| `maxEntityDistance` | `96.0` | Entities farther than this (blocks) are not rendered; `<= 0` restores vanilla |
-| `maxNametagDistance` | `64.0` | Nametags farther than this are skipped; `<= 0` disables |
-| `occlusion` | `false` | Opt-in raycast occlusion culling (costly; can hide things through glass) |
+| `maxEntityDistance` | `0.0` | Entities farther than this (blocks) are culled; `<= 0` = vanilla |
+| `maxNametagDistance` | `0.0` | Nametags farther than this are hidden; `<= 0` = vanilla (covers `EntityRenderer`, `LivingEntityRenderer`, `ArmorStandRenderer`) |
+| `maxShadowDistance` | `0.0` | Blob shadows beyond this are skipped; `<= 0` = vanilla |
+| `maxBlockEntityDistance` | `0.0` | Block entities beyond this are skipped; `<= 0` = vanilla (beacons exempt) |
+| `occlusion` | `false` | Opt-in AABB corner/edge occlusion against `isSolidRender` full blocks only |
+| `occlusionCacheTicks` | `4` | Game ticks to cache per-entity occlusion results (`0` disables cache) |
+| `subpixelCulling` | `true` | Drop entities projecting below `subpixelThresholdPx` at ≥16 blocks (0 culls at 1080p/70° FOV) |
+| `subpixelThresholdPx` | `0.5` | Subpixel threshold in framebuffer pixels |
+| `cacheStaticEntities` | `false` | Opt-in GPU vertex-buffer caching for resting armor stands & item frames |
+| `entityInstancing` | `false` | Opt-in shared-VBO instanced batching for identical resting entities (requires `cacheStaticEntities`) |
+| `cacheStaticBlockEntities` | `false` | Opt-in GPU vertex-buffer caching for closed chests & signs (including text) |
+| `maxCacheMemoryMb` | `64` | Soft cap (MiB) for cached GPU vertex buffers; LRU eviction on overflow |
+| `fastEntityTransforms` | `false` | Opt-in Phase 3 CPU fast path (nametag text-width LRU cache) |
+| `benchStats` | `false` | Log cull and cache counters every 10 s |
 
-Changes made in the in-game screen apply immediately; file edits need a restart.
+All Phase 2/3 cached pipelines automatically disable when an Iris shader pack
+is active (supporting both Iris 1.6.x and 1.7.x via reflection) and free all
+GPU buffers on world disconnect and resource-pack reload.
 
 ## Building
 
-Requires **JDK 17** and **Gradle 8.8** (no wrapper is committed yet).
+Requires **JDK 17**.
 
 ```bash
-gradle build          # -> build/libs/nullengine-<version>.jar
-```
-
-Generate a wrapper once locally if you want `./gradlew`:
-
-```bash
+# First time only (to generate the binary wrapper jar if absent):
 gradle wrapper --gradle-version 8.8
+
+./gradlew build test   # -> build/libs/nullengine-1.2.0.jar
 ```
 
-CI builds every push via `.github/workflows/build.yml`.
+GitHub Actions (`.github/workflows/build.yml`) automatically uses `./gradlew`
+when `gradle/wrapper/gradle-wrapper.jar` is present and falls back to
+`gradle/actions/setup-gradle@v4` (8.8) otherwise.
 
-## License
+## Benchmarks
 
-LGPL-3.0 — see [`LICENSE`](LICENSE).
+See [`scripts/README.md`](scripts/README.md) and [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+Generate the 1.20.1 datapack with:
 
-## Clean-room
+```bash
+python3 scripts/gen_scene.py --build-datapack saves/Bench/datapacks/bench
+```
 
-See [`CLEANROOM.md`](CLEANROOM.md). No third-party client code is copied or
-decompiled; behaviour is derived from public documentation and our own
-profiling.
+## License & Clean-room
+
+LGPL-3.0 — see [`LICENSE`](LICENSE). Clean-room statement: [`CLEANROOM.md`](CLEANROOM.md).

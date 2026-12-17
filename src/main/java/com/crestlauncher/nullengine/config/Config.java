@@ -10,8 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * JSON config at {@code config/nullengine.json}. Loaded once on client init;
- * edit the file and restart to change it. An in-game UI lands in M5.
+ * JSON config at {@code config/nullengine.json}. Loaded once on client init.
+ * The in-game ModMenu screen writes through here and applies live.
+ *
+ * <p>Defaults are <b>lossless</b>: every distance is {@code 0} (vanilla),
+ * occlusion is off, and experimental cached/fast-path renderers default to
+ * {@code false} until verified in-game, so a stock install matches vanilla
+ * pixel-for-pixel at 1080p/70&deg; FOV (subpixel culling predicts 0 culls at
+ * 1080p/70&deg; — see {@code docs/BENCHMARKS.md} &sect;2.5).
  */
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -20,20 +26,106 @@ public final class Config {
     /** Master switch for every NULL Engine optimization. */
     public boolean enabled = true;
 
+    // --- Phase 1: Culling & LOD ---
+
     /**
      * Entities farther than this from the camera (in blocks) are not rendered.
      * {@code <= 0} disables distance culling and restores vanilla behaviour.
      */
-    public double maxEntityDistance = 96.0;
+    public double maxEntityDistance = 0.0;
 
     /** Nametags farther than this from the camera are hidden. {@code <= 0} disables. */
-    public double maxNametagDistance = 64.0;
+    public double maxNametagDistance = 0.0;
 
     /**
-     * Opt-in raycast occlusion culling. Off by default: it costs a world
-     * raycast per entity and can hide things through glass/foliage.
+     * Opt-in occlusion culling against opaque full blocks only ({@code isSolidRender};
+     * glass and fancy-mode leaves never occlude). Samples AABB center, corners, and
+     * horizontal edge midpoints, short-circuiting on first visible sample.
      */
     public boolean occlusion = false;
+
+    /** Number of game ticks to cache per-entity occlusion results (0 disables cache). */
+    public int occlusionCacheTicks = 4;
+
+    /** Automatically pause CPU occlusion raycasts when hit rate drops below 5% in open scenes. */
+    public boolean adaptiveOcclusion = true;
+
+    /** Entity blob shadows beyond this distance are skipped. {@code <= 0} disables. */
+    public double maxShadowDistance = 0.0;
+
+    /** Skip duplicate blob shadows stacked at the exact same quantized XYZ & radius. */
+    public boolean dedupShadows = false;
+
+    /** Block entities farther than this are not rendered. {@code <= 0} disables. */
+    public double maxBlockEntityDistance = 0.0;
+
+    /** Particles farther than this from the camera are not spawned. {@code <= 0} disables. */
+    public double maxParticleDistance = 0.0;
+
+    /**
+     * Drop entities whose projected height is below
+     * {@link #subpixelThresholdPx} screen pixels (and at least 16 blocks away,
+     * so near-field entities are never touched). On by default.
+     */
+    public boolean subpixelCulling = true;
+
+    /** Projected-height threshold, in framebuffer pixels, for subpixel culling. */
+    public double subpixelThresholdPx = 0.5;
+
+    // --- Phase 2: Cached GPU Rendering & Instancing ---
+
+    /**
+     * Cache geometry of resting entities (armor stands, item frames) in GPU
+     * vertex buffers. Invalidates on any change to pose, equipment, texture,
+     * light, or visibility. Automatically disabled while an Iris shader pack
+     * is active. Off by default until in-game visual parity is confirmed.
+     */
+    public boolean cacheStaticEntities = false;
+
+    /**
+     * Reuse a single shared GPU vertex buffer across identical resting entities
+     * (mesh instancing/batching). Requires {@link #cacheStaticEntities}.
+     */
+    public boolean entityInstancing = false;
+
+    /**
+     * Cache geometry of static block entities (chests when closed, signs
+     * including their text) in GPU vertex buffers. Automatically disabled
+     * while an Iris shader pack is active. Off by default until verified.
+     */
+    public boolean cacheStaticBlockEntities = false;
+
+    /** Route identical cached block entities through the single-draw-call instanced queue. */
+    public boolean blockEntityInstancing = false;
+
+    /** Group resting entities into spatial chunk regions for tracking/batching. */
+    public boolean batchStaticRegions = false;
+
+    /**
+     * Soft cap (in MiB) for all cached GPU vertex buffers combined. When
+     * exceeded, least-recently-used buffers are closed and freed.
+     */
+    public int maxCacheMemoryMb = 64;
+
+    // --- Phase 3: Moving Entity CPU Fast Path ---
+
+    /**
+     * Opt-in CPU-side fast paths for moving entities (nametag text width and
+     * formatted sequence caching; avoids redundant per-frame measurement).
+     * Keep off unless profiling shows a win on the target hardware/modpack.
+     */
+    public boolean fastEntityTransforms = false;
+
+    /** Distance (blocks) beyond which moving entities snap sub-tick interpolation (0 = off / vanilla). */
+    public double entityAnimLodDistance = 0.0;
+
+    // --- Diagnostics ---
+
+    /**
+     * Count cull and cache decisions and log a summary every 10 seconds while
+     * rendering. For benchmarking (see docs/BENCHMARKS.md); off by default.
+     */
+    public boolean benchStats = false;
 
     private Config() {
     }
@@ -49,13 +141,20 @@ public final class Config {
                 Config parsed = GSON.fromJson(Files.readString(path), Config.class);
                 if (parsed != null) {
                     instance = parsed;
+                    if (instance.occlusionCacheTicks < 0) {
+                        instance.occlusionCacheTicks = 0;
+                    }
+                    if (instance.maxCacheMemoryMb < 4) {
+                        instance.maxCacheMemoryMb = 4;
+                    }
                 }
             }
             Files.createDirectories(path.getParent());
             Files.writeString(path, GSON.toJson(instance));
             NullEngineClient.LOGGER.info(
-                    "Config loaded (enabled={}, maxEntityDistance={})",
-                    instance.enabled, instance.maxEntityDistance);
+                    "Config loaded (enabled={}, maxEntityDistance={}, maxParticleDistance={}, cacheStaticEntities={}, cacheStaticBlockEntities={})",
+                    instance.enabled, instance.maxEntityDistance, instance.maxParticleDistance,
+                    instance.cacheStaticEntities, instance.cacheStaticBlockEntities);
         } catch (IOException | RuntimeException e) {
             NullEngineClient.LOGGER.warn("Could not read/write config; using defaults", e);
         }
@@ -68,8 +167,9 @@ public final class Config {
             Files.createDirectories(path.getParent());
             Files.writeString(path, GSON.toJson(this));
             NullEngineClient.LOGGER.info(
-                    "Config saved (enabled={}, maxEntityDistance={})",
-                    enabled, maxEntityDistance);
+                    "Config saved (enabled={}, maxEntityDistance={}, maxParticleDistance={}, cacheStaticEntities={}, cacheStaticBlockEntities={})",
+                    enabled, maxEntityDistance, maxParticleDistance,
+                    cacheStaticEntities, cacheStaticBlockEntities);
         } catch (IOException e) {
             NullEngineClient.LOGGER.warn("Could not save config", e);
         }
