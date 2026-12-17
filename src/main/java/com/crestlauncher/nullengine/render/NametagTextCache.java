@@ -2,7 +2,6 @@ package com.crestlauncher.nullengine.render;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

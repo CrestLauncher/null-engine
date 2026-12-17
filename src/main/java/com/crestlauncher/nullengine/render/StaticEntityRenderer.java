@@ -22,10 +22,14 @@ import java.util.List;
 /**
  * Cached GPU rendering path for resting entities (armor stands and item frames).
  *
- * <p>Falls back cleanly to vanilla rendering for anything unsupported:
- * invisibility, glowing, hurt overlay, fire, wobble/hit animation, movement,
- * enchantment glint, filled maps, custom non-vanilla renderers from other mods,
- * or active Iris shader packs.
+ * <p><b>Zero-allocation cache hits:</b> uses a shared scratch
+ * {@link EntityCacheKey} for lookups and writes instance matrices directly into
+ * {@link InstancedBatchQueue}'s flat {@code float[]} buffer. Only cache misses
+ * allocate an immutable key copy and bake the GPU buffer.
+ *
+ * <p>Falls back cleanly to vanilla for invisibility, glowing, hurt overlay,
+ * fire, wobble/hit animation, movement, enchantment glint, filled maps, custom
+ * non-vanilla renderers, or active Iris shader packs.
  */
 public final class StaticEntityRenderer {
     private static final long ARMOR_STAND_HIT_COOLDOWN_TICKS = 10L;
@@ -35,16 +39,11 @@ public final class StaticEntityRenderer {
             EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
     };
 
+    private static final EntityCacheKey LOOKUP_KEY = EntityCacheKey.createScratch();
+
     private StaticEntityRenderer() {
     }
 
-    /**
-     * Attempts to render a resting entity using cached GPU vertex buffers
-     * (and optionally {@link InstancedBatchQueue}).
-     *
-     * @return {@code true} if the entity was rendered (or queued) by the cache,
-     *         {@code false} to fall back to vanilla rendering
-     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean tryRenderCached(Entity entity, float yaw, float partialTick,
                                           PoseStack poseStack, MultiBufferSource bufferSource,
@@ -64,7 +63,6 @@ public final class StaticEntityRenderer {
         }
         RenderCacheManager.checkLevel(mc.level);
 
-        EntityCacheKey key;
         if (entity instanceof ArmorStand stand) {
             if (!canCacheArmorStand(stand, renderer, mc.level.getGameTime())) {
                 if (cfg.benchStats) {
@@ -72,7 +70,7 @@ public final class StaticEntityRenderer {
                 }
                 return false;
             }
-            key = EntityCacheKey.forArmorStand(stand, packedLight);
+            LOOKUP_KEY.setForArmorStand(stand, packedLight);
         } else if (entity instanceof ItemFrame frame) {
             if (!canCacheItemFrame(frame, renderer)) {
                 if (cfg.benchStats) {
@@ -80,17 +78,16 @@ public final class StaticEntityRenderer {
                 }
                 return false;
             }
-            key = EntityCacheKey.forItemFrame(frame, packedLight);
+            LOOKUP_KEY.setForItemFrame(frame, packedLight);
         } else {
             return false;
         }
 
-        List<CachedGeometry> cached = RenderCacheManager.getEntity(key);
+        List<CachedGeometry> cached = RenderCacheManager.getEntity(LOOKUP_KEY);
         if (cached == null) {
             if (cfg.benchStats) {
                 CullStats.entityCacheMiss();
             }
-            // Bake at the local origin so identical entities share one GPU buffer.
             PoseStack bakeStack = new PoseStack();
             RecordingMultiBufferSource recorder = new RecordingMultiBufferSource();
             try {
@@ -113,7 +110,7 @@ public final class StaticEntityRenderer {
             if (cached.isEmpty()) {
                 return false;
             }
-            RenderCacheManager.putEntity(key, cached);
+            RenderCacheManager.putEntity(LOOKUP_KEY.copy(), cached);
         } else if (cfg.benchStats) {
             CullStats.entityCacheHit();
         }
@@ -143,8 +140,8 @@ public final class StaticEntityRenderer {
                 || stand.getYRot() != stand.yRotO) {
             return false;
         }
-        for (EquipmentSlot slot : ARMOR_STAND_SLOTS) {
-            ItemStack stack = stand.getItemBySlot(slot);
+        for (int i = 0; i < ARMOR_STAND_SLOTS.length; i++) {
+            ItemStack stack = stand.getItemBySlot(ARMOR_STAND_SLOTS[i]);
             if (!stack.isEmpty() && stack.hasFoil()) {
                 return false;
             }
@@ -160,11 +157,8 @@ public final class StaticEntityRenderer {
             return false;
         }
         ItemStack stack = frame.getItem();
-        if (!stack.isEmpty()) {
-            // Enchantment glint animates and filled maps update dynamically.
-            if (stack.hasFoil() || stack.is(Items.FILLED_MAP)) {
-                return false;
-            }
+        if (!stack.isEmpty() && (stack.hasFoil() || stack.is(Items.FILLED_MAP))) {
+            return false;
         }
         return true;
     }

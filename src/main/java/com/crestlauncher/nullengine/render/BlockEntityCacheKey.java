@@ -1,7 +1,6 @@
 package com.crestlauncher.nullengine.render;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
@@ -10,42 +9,68 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.Objects;
 
 /**
- * Immutable state key for cached static block entities (closed chests and
- * signs including their front and back text).
+ * State key for cached static block entities (closed chests and signs
+ * including their front and back text).
  *
- * <p>Any change to block state (facing, chest type, rotation, attachment),
- * packed light, sign text, color, glowing text, or waxed flag produces a
- * different key and invalidates the cached GPU buffer immediately.
+ * <p><b>Zero-allocation lookup path:</b> reuse a thread-confined scratch key
+ * via {@link #createScratch()} and {@link #setForChest} / {@link #setForSign}.
+ * Only cache misses call {@link #copy()}.
  */
 public final class BlockEntityCacheKey {
-    private final Class<?> beClass;
-    private final BlockState blockState;
-    private final int packedLight;
-    private final int packedOverlay;
-    private final int contentHash;
-    private final int hash;
+    private Class<?> beClass;
+    private BlockState blockState;
+    private int packedLight;
+    private int packedOverlay;
+    private int contentHash;
+    private int hash;
+
+    private BlockEntityCacheKey() {
+    }
 
     private BlockEntityCacheKey(Class<?> beClass, BlockState blockState,
-                                int packedLight, int packedOverlay, int contentHash) {
+                                int packedLight, int packedOverlay,
+                                int contentHash, int hash) {
         this.beClass = beClass;
         this.blockState = blockState;
         this.packedLight = packedLight;
         this.packedOverlay = packedOverlay;
         this.contentHash = contentHash;
-        this.hash = Objects.hash(beClass, blockState, packedLight, packedOverlay, contentHash);
+        this.hash = hash;
     }
 
-    public static BlockEntityCacheKey forChest(ChestBlockEntity chest, int packedLight, int packedOverlay) {
-        return new BlockEntityCacheKey(ChestBlockEntity.class, chest.getBlockState(),
-                packedLight, packedOverlay, 0);
+    public static BlockEntityCacheKey createScratch() {
+        return new BlockEntityCacheKey();
     }
 
-    public static BlockEntityCacheKey forSign(SignBlockEntity sign, int packedLight, int packedOverlay) {
+    public BlockEntityCacheKey copy() {
+        return new BlockEntityCacheKey(beClass, blockState, packedLight, packedOverlay, contentHash, hash);
+    }
+
+    public BlockEntityCacheKey setForChest(ChestBlockEntity chest, int packedLight, int packedOverlay) {
+        return set(ChestBlockEntity.class, chest.getBlockState(), packedLight, packedOverlay, 0);
+    }
+
+    public BlockEntityCacheKey setForSign(SignBlockEntity sign, int packedLight, int packedOverlay) {
         int h = sign.isWaxed() ? 1 : 0;
         h = 31 * h + hashSignText(sign.getFrontText());
         h = 31 * h + hashSignText(sign.getBackText());
-        return new BlockEntityCacheKey(sign.getClass(), sign.getBlockState(),
-                packedLight, packedOverlay, h);
+        return set(sign.getClass(), sign.getBlockState(), packedLight, packedOverlay, h);
+    }
+
+    private BlockEntityCacheKey set(Class<?> cls, BlockState state,
+                                    int light, int overlay, int content) {
+        this.beClass = cls;
+        this.blockState = state;
+        this.packedLight = light;
+        this.packedOverlay = overlay;
+        this.contentHash = content;
+        int h = cls.hashCode();
+        h = 31 * h + (state == null ? 0 : state.hashCode());
+        h = 31 * h + light;
+        h = 31 * h + overlay;
+        h = 31 * h + content;
+        this.hash = h;
+        return this;
     }
 
     private static int hashSignText(SignText text) {
@@ -55,7 +80,8 @@ public final class BlockEntityCacheKey {
         int h = text.getColor().getId();
         h = 31 * h + (text.hasGlowingText() ? 1 : 0);
         Component[] messages = text.getMessages(false);
-        for (Component c : messages) {
+        for (int i = 0; i < messages.length; i++) {
+            Component c = messages[i];
             h = 31 * h + (c == null ? 0 : c.hashCode());
         }
         return h;

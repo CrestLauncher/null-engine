@@ -31,6 +31,7 @@ import java.util.List;
  * or when a block entity uses a custom non-vanilla renderer from another mod.
  */
 public final class StaticBlockEntityRenderer {
+    private static final BlockEntityCacheKey LOOKUP_KEY = BlockEntityCacheKey.createScratch();
 
     private StaticBlockEntityRenderer() {
     }
@@ -60,7 +61,6 @@ public final class StaticBlockEntityRenderer {
         int packedLight = LevelRenderer.getLightColor(level, blockEntity.getBlockPos());
         int packedOverlay = OverlayTexture.NO_OVERLAY;
 
-        BlockEntityCacheKey key;
         if (blockEntity instanceof ChestBlockEntity chest) {
             if (renderer.getClass() != ChestRenderer.class || chest.getOpenNess(partialTick) > 0.0f) {
                 if (cfg.benchStats) {
@@ -68,7 +68,7 @@ public final class StaticBlockEntityRenderer {
                 }
                 return false;
             }
-            key = BlockEntityCacheKey.forChest(chest, packedLight, packedOverlay);
+            LOOKUP_KEY.setForChest(chest, packedLight, packedOverlay);
         } else if (blockEntity instanceof HangingSignBlockEntity hangingSign) {
             if (renderer.getClass() != HangingSignRenderer.class
                     || Minecraft.getInstance().screen instanceof AbstractSignEditScreen) {
@@ -77,7 +77,7 @@ public final class StaticBlockEntityRenderer {
                 }
                 return false;
             }
-            key = BlockEntityCacheKey.forSign(hangingSign, packedLight, packedOverlay);
+            LOOKUP_KEY.setForSign(hangingSign, packedLight, packedOverlay);
         } else if (blockEntity instanceof SignBlockEntity sign) {
             if (renderer.getClass() != SignRenderer.class
                     || Minecraft.getInstance().screen instanceof AbstractSignEditScreen) {
@@ -86,12 +86,12 @@ public final class StaticBlockEntityRenderer {
                 }
                 return false;
             }
-            key = BlockEntityCacheKey.forSign(sign, packedLight, packedOverlay);
+            LOOKUP_KEY.setForSign(sign, packedLight, packedOverlay);
         } else {
             return false;
         }
 
-        List<CachedGeometry> cached = RenderCacheManager.getBlockEntity(key);
+        List<CachedGeometry> cached = RenderCacheManager.getBlockEntity(LOOKUP_KEY);
         if (cached == null) {
             if (cfg.benchStats) {
                 CullStats.blockEntityCacheMiss();
@@ -118,7 +118,7 @@ public final class StaticBlockEntityRenderer {
             if (cached.isEmpty()) {
                 return false;
             }
-            RenderCacheManager.putBlockEntity(key, cached);
+            RenderCacheManager.putBlockEntity(LOOKUP_KEY.copy(), cached);
         } else if (cfg.benchStats) {
             CullStats.blockEntityCacheHit();
         }

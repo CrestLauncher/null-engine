@@ -58,7 +58,7 @@ public final class NullEngineClient implements ClientModInitializer {
 
     /** Clears all cached GPU buffers, occlusion entries, and text width caches. */
     public static void clearAllCaches() {
-        InstancedBatchQueue.clear();
+        InstancedBatchQueue.releaseGl();
         RenderCacheManager.clearAll();
         OcclusionCache.clear();
         NametagTextCache.clear();
