@@ -24,7 +24,7 @@ import java.util.List;
 /**
  * Cached GPU rendering path for resting entities (armor stands and item frames).
  *
- * <p><b>Two-tier zero-allocation cache (v1.6.0):</b>
+ * <p><b>Two-tier zero-allocation cache (v1.2.0):</b>
  * <ol>
  *   <li><b>Direct per-entity tick cache</b> ({@code FAST_ENTITY_CACHE}): backed by
  *       fastutil's {@link Int2ObjectOpenHashMap} to eliminate boxed {@code Integer}
