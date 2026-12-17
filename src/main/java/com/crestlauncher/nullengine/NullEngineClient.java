@@ -6,6 +6,7 @@ import com.crestlauncher.nullengine.render.InstancedBatchQueue;
 import com.crestlauncher.nullengine.render.NametagTextCache;
 import com.crestlauncher.nullengine.render.RenderCacheManager;
 import com.crestlauncher.nullengine.render.RenderCompat;
+import com.crestlauncher.nullengine.render.StaticEntityRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
@@ -59,6 +60,7 @@ public final class NullEngineClient implements ClientModInitializer {
     /** Clears all cached GPU buffers, occlusion entries, and text width caches. */
     public static void clearAllCaches() {
         InstancedBatchQueue.releaseGl();
+        StaticEntityRenderer.clearFastCache();
         RenderCacheManager.clearAll();
         OcclusionCache.clear();
         NametagTextCache.clear();

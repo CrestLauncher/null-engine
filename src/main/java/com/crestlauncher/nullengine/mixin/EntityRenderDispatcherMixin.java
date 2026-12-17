@@ -126,11 +126,8 @@ public abstract class EntityRenderDispatcherMixin {
         if (!cfg.enabled || !cfg.cacheStaticEntities) {
             return;
         }
-        poseStack.pushPose();
-        poseStack.translate(x, y, z);
         boolean rendered = StaticEntityRenderer.tryRenderCached(
-                entity, yaw, partialTick, poseStack, bufferSource, packedLight, getRenderer(entity));
-        poseStack.popPose();
+                entity, yaw, partialTick, poseStack, x, y, z, bufferSource, packedLight, getRenderer(entity));
         if (rendered) {
             ci.cancel();
         }

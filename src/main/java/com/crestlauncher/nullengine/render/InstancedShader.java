@@ -1,8 +1,10 @@
 package com.crestlauncher.nullengine.render;
 
 import com.crestlauncher.nullengine.NullEngineClient;
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL13C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
@@ -10,9 +12,10 @@ import org.lwjgl.opengl.GL30C;
  * Minimal OpenGL 3.3 Core shader program for hardware-instanced static entity
  * drawing ({@code glDrawArraysInstanced} with per-instance {@code mat4}).
  *
- * <p>Uses the texture units already bound by vanilla {@code RenderType}:
- * {@code Sampler0} (unit 0, entity texture) and {@code Sampler2} (unit 2,
- * lightmap). No external asset files required.
+ * <p>Explicitly binds {@code Sampler0} (unit 0, entity texture) and
+ * {@code Sampler2} (unit 2, lightmap) from {@link RenderSystem#getShaderTexture}
+ * so entities never render solid black when {@code RenderType.setupRenderState}
+ * leaves a different texture unit active.
  */
 final class InstancedShader {
     private static final String VERT_SRC = """
@@ -33,7 +36,8 @@ final class InstancedShader {
                 gl_Position = ProjMat * (InstModelView * vec4(Position, 1.0));
                 vertexColor = Color;
                 texCoord0 = UV0;
-                texCoord2 = clamp((vec2(UV2) + 8.0) / 256.0, 0.0, 1.0);
+                // Vanilla 1.20.1 lightmap UV mapping (texel center at 0.5..15.5 / 16).
+                texCoord2 = clamp(vec2(UV2) / 256.0 + (0.5 / 16.0), 0.5 / 16.0, 15.5 / 16.0);
             }
             """;
 
@@ -41,6 +45,7 @@ final class InstancedShader {
             #version 330 core
             uniform sampler2D Sampler0;
             uniform sampler2D Sampler2;
+            uniform int HasLightmap;
 
             in vec4 vertexColor;
             in vec2 texCoord0;
@@ -51,7 +56,7 @@ final class InstancedShader {
             void main() {
                 vec4 tex = texture(Sampler0, texCoord0);
                 if (tex.a < 0.1) discard;
-                vec4 light = texture(Sampler2, texCoord2);
+                vec4 light = (HasLightmap != 0) ? texture(Sampler2, texCoord2) : vec4(1.0);
                 fragColor = tex * vertexColor * light;
             }
             """;
@@ -60,6 +65,7 @@ final class InstancedShader {
     private static int projMatLoc = -1;
     private static int sampler0Loc = -1;
     private static int sampler2Loc = -1;
+    private static int hasLightmapLoc = -1;
     private static boolean failed;
     private static final float[] PROJ_ARRAY = new float[16];
 
@@ -97,6 +103,7 @@ final class InstancedShader {
         projMatLoc = GL20C.glGetUniformLocation(prog, "ProjMat");
         sampler0Loc = GL20C.glGetUniformLocation(prog, "Sampler0");
         sampler2Loc = GL20C.glGetUniformLocation(prog, "Sampler2");
+        hasLightmapLoc = GL20C.glGetUniformLocation(prog, "HasLightmap");
         programId = prog;
         return programId;
     }
@@ -106,12 +113,31 @@ final class InstancedShader {
             projection.get(PROJ_ARRAY);
             GL20C.glUniformMatrix4fv(projMatLoc, false, PROJ_ARRAY);
         }
+
+        int tex0 = RenderSystem.getShaderTexture(0);
+        int tex2 = RenderSystem.getShaderTexture(2);
+        int prevActive = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE);
+
+        GL13C.glActiveTexture(GL13C.GL_TEXTURE0);
+        if (tex0 != 0) {
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, tex0);
+        }
         if (sampler0Loc >= 0) {
             GL20C.glUniform1i(sampler0Loc, 0);
+        }
+
+        GL13C.glActiveTexture(GL13C.GL_TEXTURE2);
+        if (tex2 != 0) {
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, tex2);
         }
         if (sampler2Loc >= 0) {
             GL20C.glUniform1i(sampler2Loc, 2);
         }
+        if (hasLightmapLoc >= 0) {
+            GL20C.glUniform1i(hasLightmapLoc, tex2 != 0 ? 1 : 0);
+        }
+
+        GL13C.glActiveTexture(prevActive);
     }
 
     private static int compile(int type, String src) {

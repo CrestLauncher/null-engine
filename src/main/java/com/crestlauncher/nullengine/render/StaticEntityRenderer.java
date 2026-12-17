@@ -17,22 +17,27 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Matrix4f;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Cached GPU rendering path for resting entities (armor stands and item frames).
  *
- * <p><b>Zero-allocation cache hits:</b> uses a shared scratch
- * {@link EntityCacheKey} for lookups and writes instance matrices directly into
- * {@link InstancedBatchQueue}'s flat {@code float[]} buffer. Only cache misses
- * allocate an immutable key copy and bake the GPU buffer.
- *
- * <p>Falls back cleanly to vanilla for invisibility, glowing, hurt overlay,
- * fire, wobble/hit animation, movement, enchantment glint, filled maps, custom
- * non-vanilla renderers, or active Iris shader packs.
+ * <p><b>Two-tier zero-allocation cache (v1.4.0):</b>
+ * <ol>
+ *   <li><b>Direct per-entity tick cache</b> ({@code FAST_ENTITY_CACHE}): for
+ *       repeated frames within the same game tick where {@code yaw},
+ *       {@code packedLight}, and geometry haven't changed, skips all 6
+ *       {@code getItemBySlot} calls, all 6 pose reads, and the LRU map lookup.</li>
+ *   <li><b>Shared LRU geometry cache</b> ({@link RenderCacheManager}): key-based
+ *       lookup using a reusable scratch {@link EntityCacheKey} so identical
+ *       resting entities share one GPU buffer for hardware instancing.</li>
+ * </ol>
  */
 public final class StaticEntityRenderer {
     private static final long ARMOR_STAND_HIT_COOLDOWN_TICKS = 10L;
+    private static final int MAX_FAST_ENTRIES = 16_384;
 
     private static final EquipmentSlot[] ARMOR_STAND_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
@@ -40,14 +45,23 @@ public final class StaticEntityRenderer {
     };
 
     private static final EntityCacheKey LOOKUP_KEY = EntityCacheKey.createScratch();
+    private static final Matrix4f SCRATCH_MV = new Matrix4f();
+    private static final Map<Integer, DirectEntry> FAST_ENTITY_CACHE = new HashMap<>(512);
+    private static long lastClearTick = Long.MIN_VALUE;
 
     private StaticEntityRenderer() {
     }
 
+    public static void clearFastCache() {
+        FAST_ENTITY_CACHE.clear();
+        lastClearTick = Long.MIN_VALUE;
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean tryRenderCached(Entity entity, float yaw, float partialTick,
-                                          PoseStack poseStack, MultiBufferSource bufferSource,
-                                          int packedLight, EntityRenderer renderer) {
+                                          PoseStack poseStack, double x, double y, double z,
+                                          MultiBufferSource bufferSource, int packedLight,
+                                          EntityRenderer renderer) {
         Config cfg = Config.get();
         if (!cfg.enabled || !cfg.cacheStaticEntities || !RenderCompat.canUseCustomPipeline()) {
             return false;
@@ -61,61 +75,99 @@ public final class StaticEntityRenderer {
         if (mc.level == null) {
             return false;
         }
+        long gameTime = mc.level.getGameTime();
         RenderCacheManager.checkLevel(mc.level);
 
-        if (entity instanceof ArmorStand stand) {
-            if (!canCacheArmorStand(stand, renderer, mc.level.getGameTime())) {
-                if (cfg.benchStats) {
-                    CullStats.entityCacheFallback();
-                }
-                return false;
-            }
-            LOOKUP_KEY.setForArmorStand(stand, packedLight);
-        } else if (entity instanceof ItemFrame frame) {
-            if (!canCacheItemFrame(frame, renderer)) {
-                if (cfg.benchStats) {
-                    CullStats.entityCacheFallback();
-                }
-                return false;
-            }
-            LOOKUP_KEY.setForItemFrame(frame, packedLight);
-        } else {
-            return false;
+        if (gameTime != lastClearTick && FAST_ENTITY_CACHE.size() > MAX_FAST_ENTRIES) {
+            FAST_ENTITY_CACHE.clear();
+            lastClearTick = gameTime;
         }
 
-        List<CachedGeometry> cached = RenderCacheManager.getEntity(LOOKUP_KEY);
-        if (cached == null) {
+        // Tier 1: Direct per-entity ID cache within the same game tick (0 equipment/pose reads).
+        int entityId = entity.getId();
+        DirectEntry direct = FAST_ENTITY_CACHE.get(entityId);
+        List<CachedGeometry> cached = null;
+        if (direct != null
+                && direct.gameTime == gameTime
+                && direct.packedLight == packedLight
+                && direct.yaw == yaw
+                && direct.rendererClass == renderer.getClass()
+                && !direct.geometries.isEmpty()
+                && !direct.geometries.get(0).isClosed()) {
+            cached = direct.geometries;
             if (cfg.benchStats) {
-                CullStats.entityCacheMiss();
+                CullStats.entityCacheHit();
             }
-            PoseStack bakeStack = new PoseStack();
-            RecordingMultiBufferSource recorder = new RecordingMultiBufferSource();
-            try {
-                renderer.render(entity, yaw, 0.0f, bakeStack, recorder, packedLight);
-            } catch (RuntimeException e) {
-                recorder.discardAll();
-                if (cfg.benchStats) {
-                    CullStats.entityCacheFallback();
+        } else {
+            if (entity instanceof ArmorStand stand) {
+                if (!canCacheArmorStand(stand, renderer, gameTime)) {
+                    FAST_ENTITY_CACHE.remove(entityId);
+                    if (cfg.benchStats) {
+                        CullStats.entityCacheFallback();
+                    }
+                    return false;
                 }
-                return false;
-            }
-            if (recorder.isAborted()) {
-                recorder.discardAll();
-                if (cfg.benchStats) {
-                    CullStats.entityCacheFallback();
+                LOOKUP_KEY.setForArmorStand(stand, packedLight);
+            } else if (entity instanceof ItemFrame frame) {
+                if (!canCacheItemFrame(frame, renderer)) {
+                    FAST_ENTITY_CACHE.remove(entityId);
+                    if (cfg.benchStats) {
+                        CullStats.entityCacheFallback();
+                    }
+                    return false;
                 }
+                LOOKUP_KEY.setForItemFrame(frame, packedLight);
+            } else {
                 return false;
             }
-            cached = recorder.bakeAndUpload();
-            if (cached.isEmpty()) {
-                return false;
+
+            // Tier 2: Shared LRU geometry cache (hardware-instanced across identical entities).
+            cached = RenderCacheManager.getEntity(LOOKUP_KEY);
+            if (cached == null) {
+                if (cfg.benchStats) {
+                    CullStats.entityCacheMiss();
+                }
+                PoseStack bakeStack = new PoseStack();
+                RecordingMultiBufferSource recorder = new RecordingMultiBufferSource();
+                try {
+                    renderer.render(entity, yaw, 0.0f, bakeStack, recorder, packedLight);
+                } catch (RuntimeException e) {
+                    recorder.discardAll();
+                    if (cfg.benchStats) {
+                        CullStats.entityCacheFallback();
+                    }
+                    return false;
+                }
+                if (recorder.isAborted()) {
+                    recorder.discardAll();
+                    if (cfg.benchStats) {
+                        CullStats.entityCacheFallback();
+                    }
+                    return false;
+                }
+                cached = recorder.bakeAndUpload();
+                if (cached.isEmpty()) {
+                    return false;
+                }
+                RenderCacheManager.putEntity(LOOKUP_KEY.copy(), cached);
+            } else if (cfg.benchStats) {
+                CullStats.entityCacheHit();
             }
-            RenderCacheManager.putEntity(LOOKUP_KEY.copy(), cached);
-        } else if (cfg.benchStats) {
-            CullStats.entityCacheHit();
+
+            if (direct == null) {
+                if (FAST_ENTITY_CACHE.size() < MAX_FAST_ENTRIES) {
+                    FAST_ENTITY_CACHE.put(entityId, new DirectEntry(gameTime, packedLight, yaw, renderer.getClass(), cached));
+                }
+            } else {
+                direct.gameTime = gameTime;
+                direct.packedLight = packedLight;
+                direct.yaw = yaw;
+                direct.rendererClass = renderer.getClass();
+                direct.geometries = cached;
+            }
         }
 
-        Matrix4f modelView = poseStack.last().pose();
+        Matrix4f modelView = SCRATCH_MV.set(poseStack.last().pose()).translate((float) x, (float) y, (float) z);
         if (cfg.entityInstancing) {
             for (int i = 0; i < cached.size(); i++) {
                 InstancedBatchQueue.enqueue(cached.get(i), modelView);
@@ -161,5 +213,22 @@ public final class StaticEntityRenderer {
             return false;
         }
         return true;
+    }
+
+    private static final class DirectEntry {
+        long gameTime;
+        int packedLight;
+        float yaw;
+        Class<?> rendererClass;
+        List<CachedGeometry> geometries;
+
+        DirectEntry(long gameTime, int packedLight, float yaw,
+                    Class<?> rendererClass, List<CachedGeometry> geometries) {
+            this.gameTime = gameTime;
+            this.packedLight = packedLight;
+            this.yaw = yaw;
+            this.rendererClass = rendererClass;
+            this.geometries = geometries;
+        }
     }
 }
