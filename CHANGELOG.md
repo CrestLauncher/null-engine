@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0
+- Switched `StaticEntityRenderer`, `OcclusionCache`, and `EntityRegionCache` to fastutil primitive maps (`Int2ObjectOpenHashMap` / `Long2ObjectOpenHashMap`) and `fastIterator()` to eliminate boxed `Integer`/`Long` allocations in hot render loops.
+- Added bounded `ObjectPool<T>` utility and pooled `PoseStack` baking in `StaticEntityRenderer`.
+- Fixed coordinate wrapping in `ShadowDedupCache` (±512 Y / ±32,768 X/Z) using exact 2-`long` key arrays.
+- Hooked up `Anim LOD` (`entityAnimLodDistance`) in `EntityRenderDispatcherMixin` to skip sub-tick interpolation on far non-player entities.
+- Added `ParticleEngineMixin` and `maxParticleDistance` (`Particle dist` slider, default `0` = vanilla).
+- Flushed instanced block entities before translucency in `LevelRendererMixin` (safe `require = 0` ordinal 1 hook).
+- Made `NullEngineConfigScreen` mouse-wheel scrollable so all controls fit cleanly at 1080p GUI scale 4 (generic tooltips, no entity-specific wording).
+- Added clean-room utilities: `SpatialHashGrid` (fastutil primitive spatial index) and `FastNoise` (2D simplex-style gradient noise).
+
 ## [1.2.0] — 2026-12-17
 
 ### Phase 1 — Fixes

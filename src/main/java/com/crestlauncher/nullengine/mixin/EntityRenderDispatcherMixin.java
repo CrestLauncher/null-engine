@@ -19,6 +19,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -34,18 +35,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   <li>subpixel cull (on by default): entities projecting below the pixel
  *       threshold at &gt;= 16 blocks are dropped</li>
  *   <li>occlusion cull (opt-in): samples AABB center, 8 inset corners, and
- *       4 edge midpoints via {@code isSolidRender}, cached for a few ticks</li>
+ *       4 edge midpoints via {@code isSolidRender}, cached via primitive map</li>
  * </ol>
  *
- * <p>Also hosts the Phase 2 hook in {@code render(...)} that routes resting
- * armor stands and item frames through {@link StaticEntityRenderer} when
- * {@code cacheStaticEntities} is enabled and no Iris shader pack is active.
+ * <p>Also hosts cached GPU rendering and animation-rate LOD (snapping sub-tick
+ * {@code partialTick} to {@code 0.0f} beyond {@code entityAnimLodDistance}).
  */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherMixin {
 
     @Shadow
     public abstract <T extends Entity> EntityRenderer<? super T> getRenderer(T entity);
+
+    @Shadow
+    public abstract <E extends Entity> void render(E entity, double x, double y, double z,
+                                                   float yaw, float partialTick,
+                                                   PoseStack poseStack,
+                                                   MultiBufferSource bufferSource,
+                                                   int packedLight);
+
+    @Unique
+    private boolean nullengine$inAnimLod;
 
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private void nullengine$cull(Entity entity, Frustum frustum,
@@ -95,7 +105,7 @@ public abstract class EntityRenderDispatcherMixin {
             }
         }
 
-        // 3) Occlusion (opt-in): AABB corners/edges + tick cache.
+        // 3) Occlusion (opt-in): AABB corners/edges + primitive tick cache.
         if (cfg.occlusion && mc.level != null && distSq > 144.0
                 && entity.getBbWidth() <= 4.0 && entity.getBbHeight() <= 4.0) {
             long gameTime = mc.level.getGameTime();
@@ -119,11 +129,6 @@ public abstract class EntityRenderDispatcherMixin {
         }
     }
 
-    /**
-     * Phase 2: route supported resting entities (armor stands, item frames)
-     * through the cached GPU vertex buffer path. Falls back to vanilla whenever
-     * {@code StaticEntityRenderer.tryRenderCached} returns {@code false}.
-     */
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private <E extends Entity> void nullengine$renderCachedEntity(E entity, double x, double y, double z,
                                                                   float yaw, float partialTick,
@@ -134,23 +139,35 @@ public abstract class EntityRenderDispatcherMixin {
         if (!cfg.enabled) {
             return;
         }
-        // Optional animation-rate LOD for distant moving entities (purely visual).
-        if (!cfg.cacheStaticEntities && cfg.entityAnimLodDistance <= 0.0) {
-            return;
-        }
         if (cfg.cacheStaticEntities) {
             boolean rendered = StaticEntityRenderer.tryRenderCached(
                     entity, yaw, partialTick, poseStack, x, y, z, bufferSource, packedLight, getRenderer(entity));
             if (rendered) {
                 ci.cancel();
+                return;
+            }
+        }
+        // Hooked Anim LOD: skip sub-tick interpolation math for far non-player entities.
+        if (cfg.entityAnimLodDistance > 0.0 && !nullengine$inAnimLod && partialTick != 0.0f
+                && !(entity instanceof Player) && !entity.hasCustomName()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
+                Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+                if (CullMath.exceedsDistanceSq(
+                        entity.getX() - cam.x, entity.getY() - cam.y, entity.getZ() - cam.z,
+                        cfg.entityAnimLodDistance)) {
+                    nullengine$inAnimLod = true;
+                    try {
+                        render(entity, x, y, z, yaw, 0.0f, poseStack, bufferSource, packedLight);
+                    } finally {
+                        nullengine$inAnimLod = false;
+                    }
+                    ci.cancel();
+                }
             }
         }
     }
 
-    /**
-     * Blob-shadow gate: surviving entities still pay a shadow pass each.
-     * {@code maxShadowDistance <= 0} keeps vanilla behaviour.
-     */
     @Inject(method = "renderShadow", at = @At("HEAD"), cancellable = true)
     private static void nullengine$shadow(PoseStack poseStack, MultiBufferSource bufferSource,
                                           Entity entity, float opacity, float tickDelta,

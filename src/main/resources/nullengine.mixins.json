@@ -10,7 +10,8 @@
     "LivingEntityRendererMixin",
     "ArmorStandRendererMixin",
     "BlockEntityRenderDispatcherMixin",
-    "LevelRendererMixin"
+    "LevelRendererMixin",
+    "ParticleEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1

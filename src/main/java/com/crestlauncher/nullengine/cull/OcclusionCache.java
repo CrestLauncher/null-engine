@@ -1,27 +1,17 @@
 package com.crestlauncher.nullengine.cull;
 
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 /**
  * Per-entity occlusion result cache (render-thread only).
  *
- * <p>Stores the last occluded/visible result for each entity for a small number
- * of game ticks (configurable via {@code occlusionCacheTicks}). Entries are
- * invalidated immediately if:
- * <ul>
- *   <li>the game tick delta exceeds {@code cacheTicks},</li>
- *   <li>the camera moves more than {@link #CAM_MOVE_SQ_THRESHOLD} blocks^2,</li>
- *   <li>the entity moves more than {@link #ENTITY_MOVE_SQ_THRESHOLD} blocks^2,</li>
- *   <li>the active {@link Level} instance changes, or {@link #clear()} is called.</li>
- * </ul>
- *
- * <p>Bounded by {@link #MAX_ENTRIES}; stale entries are pruned periodically so
- * long sessions never leak memory.
+ * <p>Backed by fastutil's {@link Int2ObjectOpenHashMap} to eliminate boxed
+ * {@code Integer} keys on every lookup. Pruning uses {@code fastIterator()}
+ * for zero-allocation iteration.
  */
 public final class OcclusionCache {
     private static final double CAM_MOVE_SQ_THRESHOLD = 0.25 * 0.25;
@@ -29,7 +19,7 @@ public final class OcclusionCache {
     private static final int MAX_ENTRIES = 16_384;
     private static final long PRUNE_INTERVAL_TICKS = 40L;
 
-    private static final Map<Integer, Entry> ENTRIES = new HashMap<>(512);
+    private static final Int2ObjectOpenHashMap<Entry> ENTRIES = new Int2ObjectOpenHashMap<>(512);
     private static Level lastLevel;
     private static double lastCamX;
     private static double lastCamY;
@@ -109,7 +99,7 @@ public final class OcclusionCache {
     }
 
     private static void prune(long nowTick, int cacheTicks) {
-        Iterator<Map.Entry<Integer, Entry>> it = ENTRIES.entrySet().iterator();
+        ObjectIterator<Int2ObjectMap.Entry<Entry>> it = ENTRIES.int2ObjectEntrySet().fastIterator();
         while (it.hasNext()) {
             Entry e = it.next().getValue();
             if (nowTick < e.tick || (nowTick - e.tick) >= cacheTicks) {

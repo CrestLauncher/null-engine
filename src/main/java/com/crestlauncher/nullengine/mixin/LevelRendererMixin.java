@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Flushes {@link InstancedBatchQueue} at the end of
- * {@link LevelRenderer#renderLevel} so queued shared-VBO resting entities draw
- * before post-world passes.
+ * Flushes {@link InstancedBatchQueue} after entity and block-entity passes
+ * (before translucency when ordinal 1 matches) with a safe final flush at
+ * {@link LevelRenderer#renderLevel} {@code RETURN}.
  */
 @Mixin(LevelRenderer.class)
 public class LevelRendererMixin {
@@ -40,6 +40,20 @@ public class LevelRendererMixin {
                                                    Camera camera, GameRenderer gameRenderer,
                                                    LightTexture lightTexture, Matrix4f projectionMatrix,
                                                    CallbackInfo ci) {
+        InstancedBatchQueue.flush();
+    }
+
+    @Inject(method = "renderLevel",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endBatch()V",
+                    ordinal = 1,
+                    shift = At.Shift.AFTER),
+            require = 0)
+    private void nullengine$flushInstancedBlockEntities(PoseStack poseStack, float partialTick,
+                                                        long finishNanoTime, boolean renderBlockOutline,
+                                                        Camera camera, GameRenderer gameRenderer,
+                                                        LightTexture lightTexture, Matrix4f projectionMatrix,
+                                                        CallbackInfo ci) {
         InstancedBatchQueue.flush();
     }
 

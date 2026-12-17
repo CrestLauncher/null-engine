@@ -59,6 +59,9 @@ public final class Config {
     /** Block entities farther than this are not rendered. {@code <= 0} disables. */
     public double maxBlockEntityDistance = 0.0;
 
+    /** Particles farther than this from the camera are not spawned. {@code <= 0} disables. */
+    public double maxParticleDistance = 0.0;
+
     /**
      * Drop entities whose projected height is below
      * {@link #subpixelThresholdPx} screen pixels (and at least 16 blocks away,
@@ -113,7 +116,7 @@ public final class Config {
      */
     public boolean fastEntityTransforms = false;
 
-    /** Distance (blocks) beyond which moving entity animation updates slow down (0 = off / vanilla). */
+    /** Distance (blocks) beyond which moving entities snap sub-tick interpolation (0 = off / vanilla). */
     public double entityAnimLodDistance = 0.0;
 
     // --- Diagnostics ---
@@ -149,8 +152,8 @@ public final class Config {
             Files.createDirectories(path.getParent());
             Files.writeString(path, GSON.toJson(instance));
             NullEngineClient.LOGGER.info(
-                    "Config loaded (enabled={}, maxEntityDistance={}, cacheStaticEntities={}, cacheStaticBlockEntities={})",
-                    instance.enabled, instance.maxEntityDistance,
+                    "Config loaded (enabled={}, maxEntityDistance={}, maxParticleDistance={}, cacheStaticEntities={}, cacheStaticBlockEntities={})",
+                    instance.enabled, instance.maxEntityDistance, instance.maxParticleDistance,
                     instance.cacheStaticEntities, instance.cacheStaticBlockEntities);
         } catch (IOException | RuntimeException e) {
             NullEngineClient.LOGGER.warn("Could not read/write config; using defaults", e);
@@ -164,8 +167,9 @@ public final class Config {
             Files.createDirectories(path.getParent());
             Files.writeString(path, GSON.toJson(this));
             NullEngineClient.LOGGER.info(
-                    "Config saved (enabled={}, maxEntityDistance={}, cacheStaticEntities={}, cacheStaticBlockEntities={})",
-                    enabled, maxEntityDistance, cacheStaticEntities, cacheStaticBlockEntities);
+                    "Config saved (enabled={}, maxEntityDistance={}, maxParticleDistance={}, cacheStaticEntities={}, cacheStaticBlockEntities={})",
+                    enabled, maxEntityDistance, maxParticleDistance,
+                    cacheStaticEntities, cacheStaticBlockEntities);
         } catch (IOException e) {
             NullEngineClient.LOGGER.warn("Could not save config", e);
         }

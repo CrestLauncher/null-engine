@@ -1,19 +1,18 @@
 package com.crestlauncher.nullengine.render;
 
-import java.util.HashMap;
-import java.util.Map;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 /**
  * Spatial chunk-region tracker for grouping resting entity statistics and
  * invalidating static batches per chunk when positions change.
  *
- * <p>Stores only lightweight primitive counts keyed by packed chunk coords
- * {@code (chunkX, chunkZ)}. Bounded at {@link #MAX_REGIONS} and cleared on
- * world disconnect or resource reload.
+ * <p>Uses fastutil's {@link Long2ObjectOpenHashMap} to eliminate boxed
+ * {@code Long} keys on every call. Bounded at {@link #MAX_REGIONS} and cleared
+ * on world disconnect or resource reload.
  */
 public final class EntityRegionCache {
     private static final int MAX_REGIONS = 4096;
-    private static final Map<Long, RegionState> REGIONS = new HashMap<>(128);
+    private static final Long2ObjectOpenHashMap<RegionState> REGIONS = new Long2ObjectOpenHashMap<>(128);
 
     private EntityRegionCache() {
     }

@@ -1,24 +1,22 @@
 package com.crestlauncher.nullengine.render;
 
+import java.util.Arrays;
+
 /**
  * Zero-allocation, O(1)-reset per-frame shadow deduplication table.
  *
- * <p>When thousands of entities (e.g., stacked armor stands) occupy the exact
- * same spot, vanilla still runs {@code EntityRenderDispatcher.renderShadow}
- * for every single one, wasting CPU and allocation bandwidth to draw identical
- * overlapping blob shadows on the exact same blocks.
- *
- * <p>This open-addressed primitive table packs quantized {@code (x, y, z, radius)}
- * into one {@code long} key. Calling {@link #nextFrame()} increments a
- * generation stamp in O(1) time (zero clearing, zero allocations).
+ * <p>Uses two primitive {@code long[]} key arrays to store full quantized
+ * {@code (x, y, z, radius)} coordinates with no ±512 Y or ±32,768 X/Z wrapping.
+ * Calling {@link #nextFrame()} increments a generation stamp in O(1) time
+ * (zero clearing, zero allocations).
  */
 public final class ShadowDedupCache {
-    // Power-of-two capacity: 16,384 slots handles up to ~10k unique shadow spots per frame.
     private static final int CAPACITY = 16_384;
     private static final int MASK = CAPACITY - 1;
     private static final int MAX_PROBES = 16;
 
-    private static final long[] KEYS = new long[CAPACITY];
+    private static final long[] KEYS_XZ = new long[CAPACITY];
+    private static final long[] KEYS_YR = new long[CAPACITY];
     private static final int[] STAMPS = new int[CAPACITY];
     private static int generation = 1;
 
@@ -29,8 +27,7 @@ public final class ShadowDedupCache {
     public static void nextFrame() {
         generation++;
         if (generation == 0) {
-            // Rare 32-bit wrap (~2 billion frames): reset stamps safely.
-            java.util.Arrays.fill(STAMPS, 0);
+            Arrays.fill(STAMPS, 0);
             generation = 1;
         }
     }
@@ -43,15 +40,16 @@ public final class ShadowDedupCache {
      *         {@code false} if it is the first shadow here (now recorded)
      */
     public static boolean isDuplicate(double x, double y, double z, float radius) {
-        // Quantize position to 1/16th block (12-bit signed-wrapped coords) and radius to 1/4 block.
-        long qx = ((long) Math.round(x * 16.0)) & 0xFFFFFL; // 20 bits
-        long qy = ((long) Math.round(y * 16.0)) & 0x3FFFL;  // 14 bits
-        long qz = ((long) Math.round(z * 16.0)) & 0xFFFFFL; // 20 bits
-        long qr = ((long) Math.round(radius * 4.0f)) & 0x3FFL; // 10 bits
-        long key = (qx << 44) | (qz << 24) | (qy << 10) | qr;
+        int qx = (int) Math.round(x * 16.0);
+        int qy = (int) Math.round(y * 16.0);
+        int qz = (int) Math.round(z * 16.0);
+        int qr = Math.round(radius * 4.0f);
 
-        // Mix bits for uniform open-addressing probe start.
-        long h = key ^ (key >>> 32);
+        long keyXZ = (qx & 0xFFFFFFFFL) | ((qz & 0xFFFFFFFFL) << 32);
+        long keyYR = (qy & 0xFFFFFFFFL) | ((qr & 0xFFFFFFFFL) << 32);
+
+        long h = keyXZ ^ (keyYR * 0x9e3779b97f4a7c15L);
+        h ^= (h >>> 32);
         h = (h ^ (h >>> 16)) * 0x45d9f3bL;
         int idx = ((int) (h ^ (h >>> 16))) & MASK;
 
@@ -60,14 +58,14 @@ public final class ShadowDedupCache {
             int slot = (idx + p) & MASK;
             if (STAMPS[slot] != gen) {
                 STAMPS[slot] = gen;
-                KEYS[slot] = key;
+                KEYS_XZ[slot] = keyXZ;
+                KEYS_YR[slot] = keyYR;
                 return false;
             }
-            if (KEYS[slot] == key) {
+            if (KEYS_XZ[slot] == keyXZ && KEYS_YR[slot] == keyYR) {
                 return true;
             }
         }
-        // Probe window full: fail open and draw the shadow rather than drop it.
         return false;
     }
 }

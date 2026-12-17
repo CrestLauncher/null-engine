@@ -2,8 +2,10 @@ package com.crestlauncher.nullengine.render;
 
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.stats.CullStats;
+import com.crestlauncher.nullengine.util.ObjectPool;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.ArmorStandRenderer;
@@ -17,19 +19,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Matrix4f;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Cached GPU rendering path for resting entities (armor stands and item frames).
  *
- * <p><b>Two-tier zero-allocation cache (v1.4.0):</b>
+ * <p><b>Two-tier zero-allocation cache (v1.6.0):</b>
  * <ol>
- *   <li><b>Direct per-entity tick cache</b> ({@code FAST_ENTITY_CACHE}): for
- *       repeated frames within the same game tick where {@code yaw},
- *       {@code packedLight}, and geometry haven't changed, skips all 6
- *       {@code getItemBySlot} calls, all 6 pose reads, and the LRU map lookup.</li>
+ *   <li><b>Direct per-entity tick cache</b> ({@code FAST_ENTITY_CACHE}): backed by
+ *       fastutil's {@link Int2ObjectOpenHashMap} to eliminate boxed {@code Integer}
+ *       allocations on every frame.</li>
  *   <li><b>Shared LRU geometry cache</b> ({@link RenderCacheManager}): key-based
  *       lookup using a reusable scratch {@link EntityCacheKey} so identical
  *       resting entities share one GPU buffer for hardware instancing.</li>
@@ -46,7 +45,8 @@ public final class StaticEntityRenderer {
 
     private static final EntityCacheKey LOOKUP_KEY = EntityCacheKey.createScratch();
     private static final Matrix4f SCRATCH_MV = new Matrix4f();
-    private static final Map<Integer, DirectEntry> FAST_ENTITY_CACHE = new HashMap<>(512);
+    private static final ObjectPool<PoseStack> POSE_STACK_POOL = new ObjectPool<>(8, PoseStack::new);
+    private static final Int2ObjectOpenHashMap<DirectEntry> FAST_ENTITY_CACHE = new Int2ObjectOpenHashMap<>(512);
     private static long lastClearTick = Long.MIN_VALUE;
 
     private StaticEntityRenderer() {
@@ -54,6 +54,7 @@ public final class StaticEntityRenderer {
 
     public static void clearFastCache() {
         FAST_ENTITY_CACHE.clear();
+        POSE_STACK_POOL.clear();
         lastClearTick = Long.MIN_VALUE;
     }
 
@@ -83,7 +84,7 @@ public final class StaticEntityRenderer {
             lastClearTick = gameTime;
         }
 
-        // Tier 1: Direct per-entity ID cache within the same game tick (0 equipment/pose reads).
+        // Tier 1: Direct per-entity ID cache within the same game tick (0 boxing, 0 equipment/pose reads).
         int entityId = entity.getId();
         DirectEntry direct = FAST_ENTITY_CACHE.get(entityId);
         List<CachedGeometry> cached = null;
@@ -127,7 +128,8 @@ public final class StaticEntityRenderer {
                 if (cfg.benchStats) {
                     CullStats.entityCacheMiss();
                 }
-                PoseStack bakeStack = new PoseStack();
+                PoseStack bakeStack = POSE_STACK_POOL.acquire();
+                bakeStack.setIdentity();
                 RecordingMultiBufferSource recorder = new RecordingMultiBufferSource();
                 try {
                     renderer.render(entity, yaw, 0.0f, bakeStack, recorder, packedLight);
@@ -137,6 +139,9 @@ public final class StaticEntityRenderer {
                         CullStats.entityCacheFallback();
                     }
                     return false;
+                } finally {
+                    bakeStack.setIdentity();
+                    POSE_STACK_POOL.release(bakeStack);
                 }
                 if (recorder.isAborted()) {
                     recorder.discardAll();

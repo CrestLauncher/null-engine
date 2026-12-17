@@ -4,16 +4,21 @@ import com.crestlauncher.nullengine.NullEngineClient;
 import com.crestlauncher.nullengine.render.RenderCompat;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * In-game settings screen, opened from ModMenu's "Config" button.
  *
- * <p>Features one-click presets (Vanilla, Balanced, Max FPS), cache memory and
- * occlusion-tick sliders, per-feature toggles, and plain-English tooltips.
+ * <p>Features one-click presets (Vanilla, Balanced, Max FPS), mouse-wheel
+ * scrolling so all rows fit comfortably at any GUI scale (including 1080p scale 4),
+ * per-feature toggles, and plain-English tooltips.
  * Strictly client-side rendering settings; never modifies or deletes world data.
  */
 public class NullEngineConfigScreen extends Screen {
@@ -21,16 +26,26 @@ public class NullEngineConfigScreen extends Screen {
     private static final int MAX_NAMETAG_DISTANCE = 128;
     private static final int MAX_SHADOW_DISTANCE = 128;
     private static final int MAX_BLOCK_ENTITY_DISTANCE = 256;
+    private static final int MAX_PARTICLE_DISTANCE = 128;
     private static final int MAX_CACHE_MB = 256;
     private static final int MAX_OCC_TICKS = 12;
     private static final int MAX_ANIM_LOD = 128;
 
+    private static final int TOP_PADDING = 32;
+    private static final int BOTTOM_RESERVED = 30;
+
     private final Screen parent;
+    private final List<AbstractWidget> scrollableWidgets = new ArrayList<>();
+    private final List<Integer> scrollableBaseY = new ArrayList<>();
+    private int scrollOffset;
+    private int maxScroll;
+
     private boolean enabled;
     private int entityDistance;
     private int nametagDistance;
     private int shadowDistance;
     private int blockEntityDistance;
+    private int particleDistance;
     private int cacheMemoryMb;
     private int occlusionCacheTicks;
     private int animLodDistance;
@@ -58,6 +73,7 @@ public class NullEngineConfigScreen extends Screen {
         this.nametagDistance = clamp(cfg.maxNametagDistance, 0, MAX_NAMETAG_DISTANCE);
         this.shadowDistance = clamp(cfg.maxShadowDistance, 0, MAX_SHADOW_DISTANCE);
         this.blockEntityDistance = clamp(cfg.maxBlockEntityDistance, 0, MAX_BLOCK_ENTITY_DISTANCE);
+        this.particleDistance = clamp(cfg.maxParticleDistance, 0, MAX_PARTICLE_DISTANCE);
         this.cacheMemoryMb = clamp(cfg.maxCacheMemoryMb, 16, MAX_CACHE_MB);
         this.occlusionCacheTicks = clamp(cfg.occlusionCacheTicks, 0, MAX_OCC_TICKS);
         this.animLodDistance = clamp(cfg.entityAnimLodDistance, 0, MAX_ANIM_LOD);
@@ -80,6 +96,9 @@ public class NullEngineConfigScreen extends Screen {
 
     @Override
     protected void init() {
+        scrollableWidgets.clear();
+        scrollableBaseY.clear();
+
         int cx = this.width / 2;
         int leftX = cx - 160;
         int midX = cx - 52;
@@ -88,30 +107,30 @@ public class NullEngineConfigScreen extends Screen {
         int colW = 156;
         int c1 = cx - 160;
         int c2 = cx + 4;
-        int y = 32;
+        int y = TOP_PADDING;
 
         // Preset row
-        this.addRenderableWidget(Button.builder(Component.literal("Vanilla"), b -> applyPreset(0))
+        addScrollable(Button.builder(Component.literal("Vanilla"), b -> applyPreset(0))
                 .bounds(leftX, y, w3, 18)
                 .tooltip(tip("Lossless preset: resets all distances to off (vanilla) and disables experimental caching."))
-                .build());
-        this.addRenderableWidget(Button.builder(Component.literal("Balanced"), b -> applyPreset(1))
+                .build(), y);
+        addScrollable(Button.builder(Component.literal("Balanced"), b -> applyPreset(1))
                 .bounds(midX, y, w3, 18)
                 .tooltip(tip("Enables entity/block caching, instancing, shadow deduplication, and adaptive occlusion."))
-                .build());
-        this.addRenderableWidget(Button.builder(Component.literal("Max FPS"), b -> applyPreset(2))
+                .build(), y);
+        addScrollable(Button.builder(Component.literal("Max FPS"), b -> applyPreset(2))
                 .bounds(rightX, y, w3, 18)
                 .tooltip(tip("Turns on caching, instancing, deduplication, and distance limits (trade-off: distant objects pop in)."))
-                .build());
+                .build(), y);
         y += 22;
 
         // Master switch
-        this.addRenderableWidget(Button.builder(enabledLabel(), b -> {
+        addScrollable(Button.builder(enabledLabel(), b -> {
             this.enabled = !this.enabled;
             b.setMessage(enabledLabel());
         }).bounds(c1, y, 320, 18)
                 .tooltip(tip("Master switch for all NULL Engine optimizations. Does not modify or delete any world data."))
-                .build());
+                .build(), y);
         y += 22;
 
         // Row 1: Entity dist | Cache entities
@@ -150,59 +169,100 @@ public class NullEngineConfigScreen extends Screen {
                 () -> blockEntityInstancing = !blockEntityInstancing, () -> blockEntityInstancing);
         y += 21;
 
-        // Row 5: Cache MB | Dedup shadows
-        addSlider(c1, y, colW, cacheMemoryMb, 16, MAX_CACHE_MB, "Cache MB", "MB",
-                "Soft GPU memory limit for cached meshes. Oldest unused meshes are freed automatically.",
-                v -> cacheMemoryMb = v);
+        // Row 5: Particle dist | Dedup shadows
+        addSlider(c1, y, colW, particleDistance, 0, MAX_PARTICLE_DISTANCE, "Particle dist", "m",
+                "Skips spawning particles beyond this distance from the camera. 0 = off (vanilla).",
+                v -> particleDistance = v);
         addToggle(c2, y, colW, "Dedup shadows", dedupShadows,
                 "Draws only 1 shadow when many entities occupy the exact same spot. Big CPU win for stacked entities.",
                 () -> dedupShadows = !dedupShadows, () -> dedupShadows);
         y += 21;
 
-        // Row 6: Occ ticks | Occlusion (+ EntityCulling warning)
+        // Row 6: Cache MB | Occlusion (+ EntityCulling warning)
         String occTip = "Skips entities fully hidden behind solid blocks. Keep OFF in open scenes.";
         if (RenderCompat.isEntityCullingLoaded()) {
             occTip += " Hint: EntityCulling is installed—leave this OFF to avoid double raycast overhead.";
         }
-        addSlider(c1, y, colW, occlusionCacheTicks, 0, MAX_OCC_TICKS, "Occ ticks", "t",
-                "How many game ticks to reuse each entity's occlusion check. 0 = check every frame.",
-                v -> occlusionCacheTicks = v);
+        addSlider(c1, y, colW, cacheMemoryMb, 16, MAX_CACHE_MB, "Cache MB", "MB",
+                "Soft GPU memory limit for cached meshes. Oldest unused meshes are freed automatically.",
+                v -> cacheMemoryMb = v);
         addToggle(c2, y, colW, "Occlusion", occlusion, occTip,
                 () -> occlusion = !occlusion, () -> occlusion);
         y += 21;
 
-        // Row 7: Anim LOD | Adaptive occ
-        addSlider(c1, y, colW, animLodDistance, 0, MAX_ANIM_LOD, "Anim LOD", "m",
-                "Distance setting reserved for lowering animation update rate on far moving entities. 0 = off (vanilla).",
-                v -> animLodDistance = v);
+        // Row 7: Occ ticks | Adaptive occ
+        addSlider(c1, y, colW, occlusionCacheTicks, 0, MAX_OCC_TICKS, "Occ ticks", "t",
+                "How many game ticks to reuse each entity's occlusion check. 0 = check every frame.",
+                v -> occlusionCacheTicks = v);
         addToggle(c2, y, colW, "Adaptive occ", adaptiveOcclusion,
                 "Auto-pauses CPU occlusion in open areas when fewer than 5% of rays hit anything.",
                 () -> adaptiveOcclusion = !adaptiveOcclusion, () -> adaptiveOcclusion);
         y += 21;
 
-        // Row 8: Subpixel | Region batch
-        addToggle(c1, y, colW, "Subpixel", subpixelCulling,
+        // Row 8: Anim LOD | Subpixel
+        addSlider(c1, y, colW, animLodDistance, 0, MAX_ANIM_LOD, "Anim LOD", "m",
+                "Skips sub-tick interpolation on far moving entities to save CPU. 0 = off (vanilla).",
+                v -> animLodDistance = v);
+        addToggle(c2, y, colW, "Subpixel", subpixelCulling,
                 "Skips tiny distant entities smaller than half a pixel on screen. Lossless default at 1080p.",
                 () -> subpixelCulling = !subpixelCulling, () -> subpixelCulling);
-        addToggle(c2, y, colW, "Region batch", batchStaticRegions,
-                "Groups resting entities into spatial chunk regions for tracking and batching.",
-                () -> batchStaticRegions = !batchStaticRegions, () -> batchStaticRegions);
         y += 21;
 
-        // Row 9: Fast text/math | Bench stats
-        addToggle(c1, y, colW, "Fast text/math", fastEntityTransforms,
+        // Row 9: Region batch | Fast text/math
+        addToggle(c1, y, colW, "Region batch", batchStaticRegions,
+                "Groups resting entities into spatial chunk regions for tracking and batching.",
+                () -> batchStaticRegions = !batchStaticRegions, () -> batchStaticRegions);
+        addToggle(c2, y, colW, "Fast text/math", fastEntityTransforms,
                 "Caches nametag text widths so unchanged labels are not re-measured every frame.",
                 () -> fastEntityTransforms = !fastEntityTransforms, () -> fastEntityTransforms);
-        addToggle(c2, y, colW, "Bench stats", benchStats,
+        y += 21;
+
+        // Row 10: Bench stats
+        addToggle(c1, y, colW, "Bench stats", benchStats,
                 "Logs [bench] cull & cache hit/miss counters to latest.log every 10s. Leave OFF for FPS tests.",
                 () -> benchStats = !benchStats, () -> benchStats);
-        y += 24;
+        y += 22;
 
-        // Done
+        int viewHeight = Math.max(40, this.height - TOP_PADDING - BOTTOM_RESERVED);
+        int contentHeight = y - TOP_PADDING;
+        maxScroll = Math.max(0, contentHeight - viewHeight);
+        scrollOffset = clamp(scrollOffset, 0, maxScroll);
+        applyScrollPositions();
+
+        // Pinned footer Done button
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> saveAndClose())
-                .bounds(cx - 100, y, 200, 20)
+                .bounds(cx - 100, this.height - 25, 200, 20)
                 .tooltip(tip("Saves settings to config/nullengine.json and applies them immediately."))
                 .build());
+    }
+
+    private void addScrollable(AbstractWidget widget, int baseY) {
+        scrollableWidgets.add(widget);
+        scrollableBaseY.add(baseY);
+        this.addRenderableWidget(widget);
+    }
+
+    private void applyScrollPositions() {
+        int maxVisibleBottom = this.height - BOTTOM_RESERVED;
+        for (int i = 0; i < scrollableWidgets.size(); i++) {
+            AbstractWidget w = scrollableWidgets.get(i);
+            int targetY = scrollableBaseY.get(i) - scrollOffset;
+            w.setY(targetY);
+            w.visible = targetY >= TOP_PADDING - 2 && (targetY + w.getHeight()) <= maxVisibleBottom + 2;
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (maxScroll > 0) {
+            int next = clamp(scrollOffset - delta * 18.0, 0, maxScroll);
+            if (next != scrollOffset) {
+                scrollOffset = next;
+                applyScrollPositions();
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
     }
 
     private void applyPreset(int mode) {
@@ -213,6 +273,7 @@ public class NullEngineConfigScreen extends Screen {
             nametagDistance = 0;
             shadowDistance = 0;
             blockEntityDistance = 0;
+            particleDistance = 0;
             occlusion = false;
             adaptiveOcclusion = true;
             subpixelCulling = true;
@@ -231,6 +292,7 @@ public class NullEngineConfigScreen extends Screen {
             nametagDistance = 0;
             shadowDistance = 0;
             blockEntityDistance = 0;
+            particleDistance = 0;
             occlusion = false;
             adaptiveOcclusion = true;
             subpixelCulling = true;
@@ -249,6 +311,7 @@ public class NullEngineConfigScreen extends Screen {
             nametagDistance = 32;
             shadowDistance = 24;
             blockEntityDistance = 64;
+            particleDistance = 48;
             occlusion = !RenderCompat.isEntityCullingLoaded();
             adaptiveOcclusion = true;
             subpixelCulling = true;
@@ -276,6 +339,7 @@ public class NullEngineConfigScreen extends Screen {
         cfg.maxNametagDistance = nametagDistance;
         cfg.maxShadowDistance = shadowDistance;
         cfg.maxBlockEntityDistance = blockEntityDistance;
+        cfg.maxParticleDistance = particleDistance;
         cfg.maxCacheMemoryMb = cacheMemoryMb;
         cfg.occlusionCacheTicks = occlusionCacheTicks;
         cfg.entityAnimLodDistance = animLodDistance;
@@ -301,10 +365,10 @@ public class NullEngineConfigScreen extends Screen {
 
     private void addToggle(int x, int y, int w, String label, boolean initial, String tipText,
                            Runnable toggle, java.util.function.BooleanSupplier getter) {
-        this.addRenderableWidget(Button.builder(toggleLabel(label, initial), b -> {
+        addScrollable(Button.builder(toggleLabel(label, initial), b -> {
             toggle.run();
             b.setMessage(toggleLabel(label, getter.getAsBoolean()));
-        }).bounds(x, y, w, 18).tooltip(tip(tipText)).build());
+        }).bounds(x, y, w, 18).tooltip(tip(tipText)).build(), y);
     }
 
     private void addSlider(int x, int y, int w, int value, int min, int max, String label, String unit,
@@ -316,7 +380,7 @@ public class NullEngineConfigScreen extends Screen {
             }
         };
         slider.setTooltip(tip(tipText));
-        this.addRenderableWidget(slider);
+        addScrollable(slider, y);
     }
 
     private static Tooltip tip(String text) {
@@ -335,9 +399,10 @@ public class NullEngineConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFF);
-        graphics.drawCenteredString(this.font,
-                Component.literal("Nothing Unnecessary Loaded, Lazily"),
-                this.width / 2, 20, 0x808080);
+        String subtitle = maxScroll > 0
+                ? "Nothing Unnecessary Loaded, Lazily (scroll for more)"
+                : "Nothing Unnecessary Loaded, Lazily";
+        graphics.drawCenteredString(this.font, Component.literal(subtitle), this.width / 2, 20, 0x808080);
     }
 
     @Override
