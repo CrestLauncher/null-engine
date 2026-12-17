@@ -1,6 +1,11 @@
 # NULL Engine — entity-rendering engine (1.20.1 plan)
 
-Status: planning. Name: **NULL Engine** — "Nothing Unnecessary Loaded, Lazily".
+Status: 1.1.0 shipped (M0/M1/M2/M4/M5 + lossless subpixel culling, shadow and
+block-entity gates, opaque-only DDA occlusion, bench counters). M3 is partial
+(allocation-free gates; no renderer fast-path yet) and M6's launcher preset
+integration lands via the Crest Launcher performance preset. Measurement
+protocol and the per-scene speedup ceiling: [`BENCHMARKS.md`](BENCHMARKS.md).
+Name: **NULL Engine** — "Nothing Unnecessary Loaded, Lazily".
 Repo: `CrestLauncher/null-engine` (public, LGPL-3.0).
 Scope: **Minecraft 1.20.1, Fabric only.** Everything else is explicitly out of
 scope for v1.

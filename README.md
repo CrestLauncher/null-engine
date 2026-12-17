@@ -6,9 +6,11 @@ A clean-room, client-side **entity-rendering optimization mod for Minecraft
 1.20.1 (Fabric)**. It reduces the cost of drawing entities — mobs, players,
 items, armor stands, nametags and shadows — without changing how the game looks.
 
-> Status: **1.0.0** — distance culling (M1), nametag LOD (M2), opt-in occlusion
-> culling (M4), and an in-game settings screen (ModMenu → NULL Engine → Config).
-> See [`docs/ENGINE.md`](docs/ENGINE.md) for the full plan.
+> Status: **1.1.0** — lossless defaults (subpixel culling on, all distances
+> vanilla), opt-in distance/nametag/shadow/block-entity LOD, opaque-only
+> occlusion culling, and bench counters. See [`docs/ENGINE.md`](docs/ENGINE.md)
+> for the plan and [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for how gains
+> are measured (including the per-scene speedup ceiling).
 
 ## Why "NULL Engine"?
 
@@ -31,9 +33,18 @@ Open **Mods → NULL Engine → Config** in-game (via ModMenu), or edit
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Master switch for all optimizations |
-| `maxEntityDistance` | `96.0` | Entities farther than this (blocks) are not rendered; `<= 0` restores vanilla |
-| `maxNametagDistance` | `64.0` | Nametags farther than this are skipped; `<= 0` disables |
-| `occlusion` | `false` | Opt-in raycast occlusion culling (costly; can hide things through glass) |
+| `maxEntityDistance` | `0.0` | Entities farther than this (blocks) are not rendered; `<= 0` restores vanilla |
+| `maxNametagDistance` | `0.0` | Nametags farther than this are skipped; `<= 0` disables |
+| `occlusion` | `false` | Opt-in occlusion culling vs opaque full blocks only (never glass/leaves); costs a voxel ray per sampled point |
+| `maxShadowDistance` | `0.0` | Blob shadows beyond this are skipped; `<= 0` disables |
+| `maxBlockEntityDistance` | `0.0` | Block entities (chests, signs, …) beyond this are skipped; `<= 0` disables; beacons exempt |
+| `subpixelCulling` | `true` | Drop entities projecting below `subpixelThresholdPx` at ≥16 blocks |
+| `subpixelThresholdPx` | `0.5` | Subpixel threshold in framebuffer pixels |
+| `benchStats` | `false` | Log cull-decision counters every 10 s (see `docs/BENCHMARKS.md`) |
+
+Defaults are lossless (distances off = vanilla). Players, the camera entity,
+named entities and glowing entities are never culled; entities larger than
+4 blocks skip occlusion.
 
 Changes made in the in-game screen apply immediately; file edits need a restart.
 

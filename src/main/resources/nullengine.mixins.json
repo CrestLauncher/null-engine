@@ -6,7 +6,8 @@
   "refmap": "nullengine-refmap.json",
   "client": [
     "EntityRenderDispatcherMixin",
-    "EntityRendererMixin"
+    "EntityRendererMixin",
+    "BlockEntityRenderDispatcherMixin"
   ],
   "injectors": {
     "defaultRequire": 1

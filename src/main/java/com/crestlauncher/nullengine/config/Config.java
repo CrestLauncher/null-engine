@@ -10,8 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * JSON config at {@code config/nullengine.json}. Loaded once on client init;
- * edit the file and restart to change it. An in-game UI lands in M5.
+ * JSON config at {@code config/nullengine.json}. Loaded once on client init.
+ * The in-game ModMenu screen writes through here and applies live.
+ *
+ * <p>Defaults are <b>lossless</b>: every distance is {@code 0} (vanilla) and
+ * occlusion is off, so a stock install changes no pixels — it only adds the
+ * always-on subpixel cull, which drops entities projecting below
+ * {@link #subpixelThresholdPx} pixels. Set a distance above zero to opt into
+ * that (lossy) LOD tier.
  */
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -24,16 +30,39 @@ public final class Config {
      * Entities farther than this from the camera (in blocks) are not rendered.
      * {@code <= 0} disables distance culling and restores vanilla behaviour.
      */
-    public double maxEntityDistance = 96.0;
+    public double maxEntityDistance = 0.0;
 
     /** Nametags farther than this from the camera are hidden. {@code <= 0} disables. */
-    public double maxNametagDistance = 64.0;
+    public double maxNametagDistance = 0.0;
 
     /**
-     * Opt-in raycast occlusion culling. Off by default: it costs a world
-     * raycast per entity and can hide things through glass/foliage.
+     * Opt-in occlusion culling against opaque full blocks only (glass and
+     * fancy-mode leaves never occlude). Off by default: it runs a voxel ray
+     * per sampled entity point on the render thread.
      */
     public boolean occlusion = false;
+
+    /** Entity blob shadows beyond this distance are skipped. {@code <= 0} disables. */
+    public double maxShadowDistance = 0.0;
+
+    /** Block entities farther than this are not rendered. {@code <= 0} disables. */
+    public double maxBlockEntityDistance = 0.0;
+
+    /**
+     * Drop entities whose projected height is below
+     * {@link #subpixelThresholdPx} screen pixels (and at least 16 blocks away,
+     * so near-field entities are never touched). On by default.
+     */
+    public boolean subpixelCulling = true;
+
+    /** Projected-height threshold, in framebuffer pixels, for subpixel culling. */
+    public double subpixelThresholdPx = 0.5;
+
+    /**
+     * Count cull decisions and log a summary every 10 seconds while rendering.
+     * For benchmarking (see docs/BENCHMARKS.md); off by default.
+     */
+    public boolean benchStats = false;
 
     private Config() {
     }

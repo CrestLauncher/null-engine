@@ -8,9 +8,10 @@ import org.slf4j.LoggerFactory;
 /**
  * NULL Engine bootstrap.
  *
- * <p>M0 scaffold: proves the mod loads and the CI build works. The actual
- * entity-rendering optimizations (culling, LOD, allocation, batching) land in
- * later milestones; see {@code docs/ENGINE.md}.
+ * <p>Entity-rendering culling for 1.20.1: distance/subpixel/occlusion gates
+ * at vanilla's render choke points, with lossless defaults. See
+ * {@code docs/ENGINE.md} for the roadmap and {@code docs/BENCHMARKS.md} for
+ * how gains are measured.
  */
 public final class NullEngineClient implements ClientModInitializer {
     public static final String MOD_ID = "nullengine";
