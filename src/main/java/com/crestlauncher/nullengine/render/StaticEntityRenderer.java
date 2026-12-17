@@ -167,6 +167,9 @@ public final class StaticEntityRenderer {
             }
         }
 
+        if (cfg.batchStaticRegions) {
+            EntityRegionCache.recordStatic(entity.getX(), entity.getZ(), gameTime);
+        }
         Matrix4f modelView = SCRATCH_MV.set(poseStack.last().pose()).translate((float) x, (float) y, (float) z);
         if (cfg.entityInstancing) {
             for (int i = 0; i < cached.size(); i++) {

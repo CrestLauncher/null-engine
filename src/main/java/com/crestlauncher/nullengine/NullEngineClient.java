@@ -1,7 +1,9 @@
 package com.crestlauncher.nullengine;
 
 import com.crestlauncher.nullengine.config.Config;
+import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
+import com.crestlauncher.nullengine.render.EntityRegionCache;
 import com.crestlauncher.nullengine.render.InstancedBatchQueue;
 import com.crestlauncher.nullengine.render.NametagTextCache;
 import com.crestlauncher.nullengine.render.RenderCacheManager;
@@ -53,8 +55,11 @@ public final class NullEngineClient implements ClientModInitializer {
                     }
                 });
 
-        LOGGER.info("NULL Engine initialised (sodium={}, iris={}) — Nothing Unnecessary Loaded, Lazily.",
-                RenderCompat.isSodiumLoaded(), RenderCompat.isIrisLoaded());
+        if (RenderCompat.isEntityCullingLoaded() && Config.get().occlusion) {
+            LOGGER.warn("Both EntityCulling and NULL Engine occlusion are ON — consider turning NULL occlusion OFF to avoid double raycast overhead.");
+        }
+        LOGGER.info("NULL Engine initialised (sodium={}, iris={}, entityculling={}) — Nothing Unnecessary Loaded, Lazily.",
+                RenderCompat.isSodiumLoaded(), RenderCompat.isIrisLoaded(), RenderCompat.isEntityCullingLoaded());
     }
 
     /** Clears all cached GPU buffers, occlusion entries, and text width caches. */
@@ -62,6 +67,8 @@ public final class NullEngineClient implements ClientModInitializer {
         InstancedBatchQueue.releaseGl();
         StaticEntityRenderer.clearFastCache();
         RenderCacheManager.clearAll();
+        EntityRegionCache.clear();
+        AdaptiveOcclusionGate.reset();
         OcclusionCache.clear();
         NametagTextCache.clear();
     }

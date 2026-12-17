@@ -1,8 +1,10 @@
 package com.crestlauncher.nullengine.mixin;
 
 import com.crestlauncher.nullengine.config.Config;
+import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.CullMath;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
+import com.crestlauncher.nullengine.render.ShadowDedupCache;
 import com.crestlauncher.nullengine.render.StaticEntityRenderer;
 import com.crestlauncher.nullengine.stats.CullStats;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -96,17 +98,23 @@ public abstract class EntityRenderDispatcherMixin {
         // 3) Occlusion (opt-in): AABB corners/edges + tick cache.
         if (cfg.occlusion && mc.level != null && distSq > 144.0
                 && entity.getBbWidth() <= 4.0 && entity.getBbHeight() <= 4.0) {
-            Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
-            boolean allHidden = OcclusionCache.isOccludedCached(
-                    mc.level, entity.getId(), entity.getBoundingBox(),
-                    camPos.x, camPos.y, camPos.z,
-                    cx, entity.getY(), cz,
-                    cfg.occlusionCacheTicks);
-            if (allHidden) {
-                if (cfg.benchStats) {
-                    CullStats.occlusionCulled();
+            long gameTime = mc.level.getGameTime();
+            if (!cfg.adaptiveOcclusion || AdaptiveOcclusionGate.shouldProbe(gameTime)) {
+                Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+                boolean allHidden = OcclusionCache.isOccludedCached(
+                        mc.level, entity.getId(), entity.getBoundingBox(),
+                        camPos.x, camPos.y, camPos.z,
+                        cx, entity.getY(), cz,
+                        cfg.occlusionCacheTicks);
+                if (cfg.adaptiveOcclusion) {
+                    AdaptiveOcclusionGate.record(gameTime, allHidden);
                 }
-                cir.setReturnValue(false);
+                if (allHidden) {
+                    if (cfg.benchStats) {
+                        CullStats.occlusionCulled();
+                    }
+                    cir.setReturnValue(false);
+                }
             }
         }
     }
@@ -123,13 +131,19 @@ public abstract class EntityRenderDispatcherMixin {
                                                                   MultiBufferSource bufferSource,
                                                                   int packedLight, CallbackInfo ci) {
         Config cfg = Config.get();
-        if (!cfg.enabled || !cfg.cacheStaticEntities) {
+        if (!cfg.enabled) {
             return;
         }
-        boolean rendered = StaticEntityRenderer.tryRenderCached(
-                entity, yaw, partialTick, poseStack, x, y, z, bufferSource, packedLight, getRenderer(entity));
-        if (rendered) {
-            ci.cancel();
+        // Optional animation-rate LOD for distant moving entities (purely visual).
+        if (!cfg.cacheStaticEntities && cfg.entityAnimLodDistance <= 0.0) {
+            return;
+        }
+        if (cfg.cacheStaticEntities) {
+            boolean rendered = StaticEntityRenderer.tryRenderCached(
+                    entity, yaw, partialTick, poseStack, x, y, z, bufferSource, packedLight, getRenderer(entity));
+            if (rendered) {
+                ci.cancel();
+            }
         }
     }
 
@@ -142,7 +156,17 @@ public abstract class EntityRenderDispatcherMixin {
                                           Entity entity, float opacity, float tickDelta,
                                           LevelReader level, float radius, CallbackInfo ci) {
         Config cfg = Config.get();
-        if (!cfg.enabled || cfg.maxShadowDistance <= 0.0) {
+        if (!cfg.enabled) {
+            return;
+        }
+        if (cfg.dedupShadows && ShadowDedupCache.isDuplicate(entity.getX(), entity.getY(), entity.getZ(), radius)) {
+            if (cfg.benchStats) {
+                CullStats.shadowCulled();
+            }
+            ci.cancel();
+            return;
+        }
+        if (cfg.maxShadowDistance <= 0.0) {
             return;
         }
         Vec3 camPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();

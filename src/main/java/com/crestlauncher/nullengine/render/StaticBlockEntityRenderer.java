@@ -14,6 +14,8 @@ import net.minecraft.client.renderer.blockentity.HangingSignRenderer;
 import net.minecraft.client.renderer.blockentity.SignRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.HangingSignBlockEntity;
@@ -62,7 +64,8 @@ public final class StaticBlockEntityRenderer {
         int packedOverlay = OverlayTexture.NO_OVERLAY;
 
         if (blockEntity instanceof ChestBlockEntity chest) {
-            if (renderer.getClass() != ChestRenderer.class || chest.getOpenNess(partialTick) > 0.0f) {
+            if (renderer.getClass() != ChestRenderer.class || chest.getOpenNess(partialTick) > 0.0f
+                    || chest.getBlockState().getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
                 if (cfg.benchStats) {
                     CullStats.blockEntityCacheFallback();
                 }
@@ -124,9 +127,15 @@ public final class StaticBlockEntityRenderer {
         }
 
         Matrix4f modelView = poseStack.last().pose();
-        Matrix4f projection = RenderSystem.getProjectionMatrix();
-        for (int i = 0; i < cached.size(); i++) {
-            cached.get(i).draw(modelView, projection);
+        if (cfg.blockEntityInstancing) {
+            for (int i = 0; i < cached.size(); i++) {
+                InstancedBatchQueue.enqueue(cached.get(i), modelView);
+            }
+        } else {
+            Matrix4f projection = RenderSystem.getProjectionMatrix();
+            for (int i = 0; i < cached.size(); i++) {
+                cached.get(i).draw(modelView, projection);
+            }
         }
         return true;
     }

@@ -16,6 +16,7 @@ import java.lang.reflect.Method;
 public final class RenderCompat {
     private static final boolean IRIS_LOADED;
     private static final boolean SODIUM_LOADED;
+    private static final boolean ENTITY_CULLING_LOADED;
     private static final Object IRIS_API_INSTANCE;
     private static final Method IS_SHADER_PACK_IN_USE;
 
@@ -23,6 +24,7 @@ public final class RenderCompat {
         FabricLoader loader = FabricLoader.getInstance();
         IRIS_LOADED = loader.isModLoaded("iris");
         SODIUM_LOADED = loader.isModLoaded("sodium");
+        ENTITY_CULLING_LOADED = loader.isModLoaded("entityculling");
 
         Object api = null;
         Method method = null;
@@ -57,6 +59,10 @@ public final class RenderCompat {
 
     public static boolean isSodiumLoaded() {
         return SODIUM_LOADED;
+    }
+
+    public static boolean isEntityCullingLoaded() {
+        return ENTITY_CULLING_LOADED;
     }
 
     /**

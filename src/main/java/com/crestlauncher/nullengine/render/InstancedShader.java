@@ -10,12 +10,16 @@ import org.lwjgl.opengl.GL30C;
 
 /**
  * Minimal OpenGL 3.3 Core shader program for hardware-instanced static entity
- * drawing ({@code glDrawArraysInstanced} with per-instance {@code mat4}).
+ * and block-entity drawing ({@code glDrawArraysInstanced} with per-instance
+ * {@code mat4}).
  *
- * <p>Explicitly binds {@code Sampler0} (unit 0, entity texture) and
- * {@code Sampler2} (unit 2, lightmap) from {@link RenderSystem#getShaderTexture}
- * so entities never render solid black when {@code RenderType.setupRenderState}
- * leaves a different texture unit active.
+ * <p>Includes:
+ * <ul>
+ *   <li>Explicit {@code Sampler0} (unit 0) and {@code Sampler2} (unit 2,
+ *       lightmap) binding with safe fallback when lightmap is unbound.</li>
+ *   <li>Vanilla linear distance fog parity ({@code FogStart}, {@code FogEnd},
+ *       {@code FogColor}) read from {@link RenderSystem}.</li>
+ * </ul>
  */
 final class InstancedShader {
     private static final String VERT_SRC = """
@@ -31,13 +35,15 @@ final class InstancedShader {
             out vec4 vertexColor;
             out vec2 texCoord0;
             out vec2 texCoord2;
+            out float vertexDistance;
 
             void main() {
-                gl_Position = ProjMat * (InstModelView * vec4(Position, 1.0));
+                vec4 mvPos = InstModelView * vec4(Position, 1.0);
+                gl_Position = ProjMat * mvPos;
                 vertexColor = Color;
                 texCoord0 = UV0;
-                // Vanilla 1.20.1 lightmap UV mapping (texel center at 0.5..15.5 / 16).
                 texCoord2 = clamp(vec2(UV2) / 256.0 + (0.5 / 16.0), 0.5 / 16.0, 15.5 / 16.0);
+                vertexDistance = length(mvPos.xyz);
             }
             """;
 
@@ -46,10 +52,14 @@ final class InstancedShader {
             uniform sampler2D Sampler0;
             uniform sampler2D Sampler2;
             uniform int HasLightmap;
+            uniform float FogStart;
+            uniform float FogEnd;
+            uniform vec4 FogColor;
 
             in vec4 vertexColor;
             in vec2 texCoord0;
             in vec2 texCoord2;
+            in float vertexDistance;
 
             out vec4 fragColor;
 
@@ -57,7 +67,12 @@ final class InstancedShader {
                 vec4 tex = texture(Sampler0, texCoord0);
                 if (tex.a < 0.1) discard;
                 vec4 light = (HasLightmap != 0) ? texture(Sampler2, texCoord2) : vec4(1.0);
-                fragColor = tex * vertexColor * light;
+                vec4 color = tex * vertexColor * light;
+                if (FogEnd > FogStart && vertexDistance > FogStart) {
+                    float fogValue = clamp((vertexDistance - FogStart) / (FogEnd - FogStart), 0.0, 1.0);
+                    color.rgb = mix(color.rgb, FogColor.rgb, fogValue * FogColor.a);
+                }
+                fragColor = color;
             }
             """;
 
@@ -66,6 +81,9 @@ final class InstancedShader {
     private static int sampler0Loc = -1;
     private static int sampler2Loc = -1;
     private static int hasLightmapLoc = -1;
+    private static int fogStartLoc = -1;
+    private static int fogEndLoc = -1;
+    private static int fogColorLoc = -1;
     private static boolean failed;
     private static final float[] PROJ_ARRAY = new float[16];
 
@@ -104,6 +122,9 @@ final class InstancedShader {
         sampler0Loc = GL20C.glGetUniformLocation(prog, "Sampler0");
         sampler2Loc = GL20C.glGetUniformLocation(prog, "Sampler2");
         hasLightmapLoc = GL20C.glGetUniformLocation(prog, "HasLightmap");
+        fogStartLoc = GL20C.glGetUniformLocation(prog, "FogStart");
+        fogEndLoc = GL20C.glGetUniformLocation(prog, "FogEnd");
+        fogColorLoc = GL20C.glGetUniformLocation(prog, "FogColor");
         programId = prog;
         return programId;
     }
@@ -112,6 +133,18 @@ final class InstancedShader {
         if (projMatLoc >= 0) {
             projection.get(PROJ_ARRAY);
             GL20C.glUniformMatrix4fv(projMatLoc, false, PROJ_ARRAY);
+        }
+
+        // Fog parity with vanilla RenderSystem.
+        if (fogStartLoc >= 0) {
+            GL20C.glUniform1f(fogStartLoc, RenderSystem.getShaderFogStart());
+        }
+        if (fogEndLoc >= 0) {
+            GL20C.glUniform1f(fogEndLoc, RenderSystem.getShaderFogEnd());
+        }
+        if (fogColorLoc >= 0) {
+            float[] fc = RenderSystem.getShaderFogColor();
+            GL20C.glUniform4f(fogColorLoc, fc[0], fc[1], fc[2], fc[3]);
         }
 
         int tex0 = RenderSystem.getShaderTexture(0);

@@ -47,8 +47,14 @@ public final class Config {
     /** Number of game ticks to cache per-entity occlusion results (0 disables cache). */
     public int occlusionCacheTicks = 4;
 
+    /** Automatically pause CPU occlusion raycasts when hit rate drops below 5% in open scenes. */
+    public boolean adaptiveOcclusion = true;
+
     /** Entity blob shadows beyond this distance are skipped. {@code <= 0} disables. */
     public double maxShadowDistance = 0.0;
+
+    /** Skip duplicate blob shadows stacked at the exact same quantized XYZ & radius. */
+    public boolean dedupShadows = false;
 
     /** Block entities farther than this are not rendered. {@code <= 0} disables. */
     public double maxBlockEntityDistance = 0.0;
@@ -86,6 +92,12 @@ public final class Config {
      */
     public boolean cacheStaticBlockEntities = false;
 
+    /** Route identical cached block entities through the single-draw-call instanced queue. */
+    public boolean blockEntityInstancing = false;
+
+    /** Group resting entities into spatial chunk regions for tracking/batching. */
+    public boolean batchStaticRegions = false;
+
     /**
      * Soft cap (in MiB) for all cached GPU vertex buffers combined. When
      * exceeded, least-recently-used buffers are closed and freed.
@@ -100,6 +112,9 @@ public final class Config {
      * Keep off unless profiling shows a win on the target hardware/modpack.
      */
     public boolean fastEntityTransforms = false;
+
+    /** Distance (blocks) beyond which moving entity animation updates slow down (0 = off / vanilla). */
+    public double entityAnimLodDistance = 0.0;
 
     // --- Diagnostics ---
 

@@ -1,6 +1,7 @@
 package com.crestlauncher.nullengine.mixin;
 
 import com.crestlauncher.nullengine.render.InstancedBatchQueue;
+import com.crestlauncher.nullengine.render.ShadowDedupCache;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
@@ -19,6 +20,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(LevelRenderer.class)
 public class LevelRendererMixin {
+
+    @Inject(method = "renderLevel", at = @At("HEAD"))
+    private void nullengine$beginFrame(PoseStack poseStack, float partialTick,
+                                       long finishNanoTime, boolean renderBlockOutline,
+                                       Camera camera, GameRenderer gameRenderer,
+                                       LightTexture lightTexture, Matrix4f projectionMatrix,
+                                       CallbackInfo ci) {
+        ShadowDedupCache.nextFrame();
+    }
 
     @Inject(method = "renderLevel",
             at = @At(value = "INVOKE",
