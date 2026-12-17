@@ -7,7 +7,10 @@
   "client": [
     "EntityRenderDispatcherMixin",
     "EntityRendererMixin",
-    "BlockEntityRenderDispatcherMixin"
+    "LivingEntityRendererMixin",
+    "ArmorStandRendererMixin",
+    "BlockEntityRenderDispatcherMixin",
+    "LevelRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

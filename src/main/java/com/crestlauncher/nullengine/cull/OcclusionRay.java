@@ -3,17 +3,88 @@ package com.crestlauncher.nullengine.cull;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Allocation-free voxel traversal (Amanatides &amp; Woo DDA) used by the
  * opt-in occlusion cull. A block occludes only when it fully occludes light
- * in the game's own terms — {@code canOcclude()} plus a full opaque cube —
- * so glass, slabs, fences and fancy-mode leaves never hide anything.
+ * in the game's own terms — {@code canOcclude()} plus {@code isSolidRender}
+ * (Mojang 1.20.1 mapping) — so glass, slabs, fences and fancy-mode leaves
+ * never hide anything.
+ *
+ * <p>Box occlusion tests the center, 8 inset corners, and 4 horizontal edge
+ * midpoints of the entity's AABB, short-circuiting as soon as any ray is
+ * unoccluded so partially visible entities are not falsely hidden.
  */
 public final class OcclusionRay {
     private static final int MAX_STEPS = 2048;
+    private static final double CORNER_INSET = 0.02;
+
+    /** Shared mutable block position (render-thread only, avoids per-ray allocation). */
+    private static final BlockPos.MutableBlockPos SCRATCH_POS = new BlockPos.MutableBlockPos();
 
     private OcclusionRay() {
+    }
+
+    /**
+     * Tests whether the entity's bounding box is fully occluded from the camera.
+     * Short-circuits and returns {@code false} on the very first visible sample.
+     *
+     * @param level world level
+     * @param camX  camera X
+     * @param camY  camera Y
+     * @param camZ  camera Z
+     * @param box   entity bounding box
+     * @return {@code true} only if every sampled point on the box is hidden
+     */
+    public static boolean isBoxOccluded(Level level, double camX, double camY, double camZ, AABB box) {
+        if (level == null || box == null) {
+            return false;
+        }
+        double minX = box.minX + CORNER_INSET;
+        double minY = box.minY + CORNER_INSET;
+        double minZ = box.minZ + CORNER_INSET;
+        double maxX = box.maxX - CORNER_INSET;
+        double maxY = box.maxY - CORNER_INSET;
+        double maxZ = box.maxZ - CORNER_INSET;
+
+        // Guard against degenerate/tiny boxes where inset flips bounds.
+        if (minX > maxX) {
+            minX = maxX = (box.minX + box.maxX) * 0.5;
+        }
+        if (minY > maxY) {
+            minY = maxY = (box.minY + box.maxY) * 0.5;
+        }
+        if (minZ > maxZ) {
+            minZ = maxZ = (box.minZ + box.maxZ) * 0.5;
+        }
+
+        double midX = (minX + maxX) * 0.5;
+        double midY = (minY + maxY) * 0.5;
+        double midZ = (minZ + maxZ) * 0.5;
+
+        // 1) Center (fast exit when clearly visible).
+        if (!segmentOccluded(level, camX, camY, camZ, midX, midY, midZ)) {
+            return false;
+        }
+
+        // 2) Eight corners of the inset bounding box.
+        if (!segmentOccluded(level, camX, camY, camZ, minX, minY, minZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, minX, minY, maxZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, minX, maxY, minZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, minX, maxY, maxZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, maxX, minY, minZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, maxX, minY, maxZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, maxX, maxY, minZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, maxX, maxY, maxZ)) return false;
+
+        // 3) Four horizontal edge midpoints (catches narrow vertical slits).
+        if (!segmentOccluded(level, camX, camY, camZ, minX, midY, midZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, maxX, midY, midZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, midX, midY, minZ)) return false;
+        if (!segmentOccluded(level, camX, camY, camZ, midX, midY, maxZ)) return false;
+
+        return true;
     }
 
     /**
@@ -51,11 +122,10 @@ public final class OcclusionRay {
         double tMaxZ = tDeltaZ == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
                 : (stepZ > 0 ? (z + 1.0 - oz) : (oz - z)) * tDeltaZ;
 
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        pos.set(x, y, z);
+        SCRATCH_POS.set(x, y, z);
         // Camera inside a solid block (spectator/third-person clipping):
         // nothing is reliably occluded from here, so never cull.
-        if (isOccluder(level, pos)) {
+        if (isOccluder(level, SCRATCH_POS)) {
             return false;
         }
 
@@ -77,8 +147,8 @@ public final class OcclusionRay {
             if (t >= 1.0) {
                 return false;
             }
-            pos.set(x, y, z);
-            if (isOccluder(level, pos)) {
+            SCRATCH_POS.set(x, y, z);
+            if (isOccluder(level, SCRATCH_POS)) {
                 return true;
             }
         }
@@ -87,6 +157,6 @@ public final class OcclusionRay {
 
     private static boolean isOccluder(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.canOcclude() && state.isOpaqueFullCube(level, pos);
+        return state.canOcclude() && state.isSolidRender(level, pos);
     }
 }

@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.config;
 
+import com.crestlauncher.nullengine.NullEngineClient;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -9,9 +10,9 @@ import net.minecraft.network.chat.Component;
 /**
  * In-game settings screen, opened from ModMenu's "Config" button.
  *
- * <p>Changes apply immediately (the culling mixins read {@link Config#get()}
- * every frame) and are written to {@code config/nullengine.json} on Done.
- * Distances of 0 mean "off (vanilla)" — the lossless default profile.
+ * <p>Uses a compact two-column layout so every Phase 1–3 toggle fits cleanly
+ * on standard 1080p/720p screens without overflowing. Changes persist to
+ * {@code config/nullengine.json} on Done.
  */
 public class NullEngineConfigScreen extends Screen {
     private static final int MAX_ENTITY_DISTANCE = 256;
@@ -27,6 +28,10 @@ public class NullEngineConfigScreen extends Screen {
     private int blockEntityDistance;
     private boolean occlusion;
     private boolean subpixelCulling;
+    private boolean cacheStaticEntities;
+    private boolean entityInstancing;
+    private boolean cacheStaticBlockEntities;
+    private boolean fastEntityTransforms;
     private boolean benchStats;
 
     public NullEngineConfigScreen(Screen parent) {
@@ -40,6 +45,10 @@ public class NullEngineConfigScreen extends Screen {
         this.blockEntityDistance = clamp(cfg.maxBlockEntityDistance, MAX_BLOCK_ENTITY_DISTANCE);
         this.occlusion = cfg.occlusion;
         this.subpixelCulling = cfg.subpixelCulling;
+        this.cacheStaticEntities = cfg.cacheStaticEntities;
+        this.entityInstancing = cfg.entityInstancing;
+        this.cacheStaticBlockEntities = cfg.cacheStaticBlockEntities;
+        this.fastEntityTransforms = cfg.fastEntityTransforms;
         this.benchStats = cfg.benchStats;
     }
 
@@ -50,39 +59,68 @@ public class NullEngineConfigScreen extends Screen {
     @Override
     protected void init() {
         int cx = this.width / 2;
-        int y = this.height / 4;
+        int leftX = cx - 155;
+        int rightX = cx + 5;
+        int colW = 150;
+        int y = Math.max(40, this.height / 6);
 
+        // Master switch (full width).
         this.addRenderableWidget(Button.builder(enabledLabel(), button -> {
             this.enabled = !this.enabled;
             button.setMessage(enabledLabel());
-        }).bounds(cx - 100, y, 200, 20).build());
+        }).bounds(leftX, y, 310, 20).build());
 
-        addDistanceSlider(cx, y + 24, entityDistance, MAX_ENTITY_DISTANCE, "Entity distance",
+        // Left column: distance sliders (Phase 1).
+        addDistanceSlider(leftX, y + 24, colW, entityDistance, MAX_ENTITY_DISTANCE, "Entity dist",
                 value -> entityDistance = value);
-        addDistanceSlider(cx, y + 48, nametagDistance, MAX_NAMETAG_DISTANCE, "Nametag distance",
+        addDistanceSlider(leftX, y + 48, colW, nametagDistance, MAX_NAMETAG_DISTANCE, "Nametag dist",
                 value -> nametagDistance = value);
-        addDistanceSlider(cx, y + 72, shadowDistance, MAX_SHADOW_DISTANCE, "Shadow distance",
+        addDistanceSlider(leftX, y + 72, colW, shadowDistance, MAX_SHADOW_DISTANCE, "Shadow dist",
                 value -> shadowDistance = value);
-        addDistanceSlider(cx, y + 96, blockEntityDistance, MAX_BLOCK_ENTITY_DISTANCE, "Block-entity distance",
+        addDistanceSlider(leftX, y + 96, colW, blockEntityDistance, MAX_BLOCK_ENTITY_DISTANCE, "Block-ent dist",
                 value -> blockEntityDistance = value);
 
-        this.addRenderableWidget(Button.builder(occlusionLabel(), button -> {
+        // Right column: feature toggles (Phase 1–3).
+        this.addRenderableWidget(Button.builder(toggleLabel("Occlusion", occlusion), button -> {
             this.occlusion = !this.occlusion;
-            button.setMessage(occlusionLabel());
-        }).bounds(cx - 100, y + 120, 200, 20).build());
+            button.setMessage(toggleLabel("Occlusion", occlusion));
+        }).bounds(rightX, y + 24, colW, 20).build());
 
-        this.addRenderableWidget(Button.builder(subpixelLabel(), button -> {
+        this.addRenderableWidget(Button.builder(toggleLabel("Subpixel", subpixelCulling), button -> {
             this.subpixelCulling = !this.subpixelCulling;
-            button.setMessage(subpixelLabel());
-        }).bounds(cx - 100, y + 144, 200, 20).build());
+            button.setMessage(toggleLabel("Subpixel", subpixelCulling));
+        }).bounds(rightX, y + 48, colW, 20).build());
 
-        this.addRenderableWidget(Button.builder(benchLabel(), button -> {
+        this.addRenderableWidget(Button.builder(toggleLabel("Cache entities", cacheStaticEntities), button -> {
+            this.cacheStaticEntities = !this.cacheStaticEntities;
+            button.setMessage(toggleLabel("Cache entities", cacheStaticEntities));
+        }).bounds(rightX, y + 72, colW, 20).build());
+
+        this.addRenderableWidget(Button.builder(toggleLabel("Instancing", entityInstancing), button -> {
+            this.entityInstancing = !this.entityInstancing;
+            button.setMessage(toggleLabel("Instancing", entityInstancing));
+        }).bounds(rightX, y + 96, colW, 20).build());
+
+        this.addRenderableWidget(Button.builder(toggleLabel("Cache blocks", cacheStaticBlockEntities), button -> {
+            this.cacheStaticBlockEntities = !this.cacheStaticBlockEntities;
+            button.setMessage(toggleLabel("Cache blocks", cacheStaticBlockEntities));
+        }).bounds(leftX, y + 120, colW, 20).build());
+
+        this.addRenderableWidget(Button.builder(toggleLabel("Fast text/math", fastEntityTransforms), button -> {
+            this.fastEntityTransforms = !this.fastEntityTransforms;
+            button.setMessage(toggleLabel("Fast text/math", fastEntityTransforms));
+        }).bounds(rightX, y + 120, colW, 20).build());
+
+        this.addRenderableWidget(Button.builder(toggleLabel("Bench stats", benchStats), button -> {
             this.benchStats = !this.benchStats;
-            button.setMessage(benchLabel());
-        }).bounds(cx - 100, y + 168, 200, 20).build());
+            button.setMessage(toggleLabel("Bench stats", benchStats));
+        }).bounds(leftX, y + 144, 310, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Done"), button -> {
             Config cfg = Config.get();
+            boolean clearNeeded = cfg.cacheStaticEntities != cacheStaticEntities
+                    || cfg.cacheStaticBlockEntities != cacheStaticBlockEntities
+                    || cfg.entityInstancing != entityInstancing;
             cfg.enabled = enabled;
             cfg.maxEntityDistance = entityDistance;
             cfg.maxNametagDistance = nametagDistance;
@@ -90,17 +128,24 @@ public class NullEngineConfigScreen extends Screen {
             cfg.maxBlockEntityDistance = blockEntityDistance;
             cfg.occlusion = occlusion;
             cfg.subpixelCulling = subpixelCulling;
+            cfg.cacheStaticEntities = cacheStaticEntities;
+            cfg.entityInstancing = entityInstancing;
+            cfg.cacheStaticBlockEntities = cacheStaticBlockEntities;
+            cfg.fastEntityTransforms = fastEntityTransforms;
             cfg.benchStats = benchStats;
             cfg.save();
+            if (clearNeeded) {
+                NullEngineClient.clearAllCaches();
+            }
             if (this.minecraft != null) {
                 this.minecraft.setScreen(parent);
             }
-        }).bounds(cx - 100, y + 200, 200, 20).build());
+        }).bounds(cx - 100, y + 176, 200, 20).build());
     }
 
-    private void addDistanceSlider(int cx, int y, int value, int max, String label,
+    private void addDistanceSlider(int x, int y, int width, int value, int max, String label,
                                    java.util.function.IntConsumer setter) {
-        this.addRenderableWidget(new DistanceSlider(cx - 100, y, 200, 20, value, max, label) {
+        this.addRenderableWidget(new DistanceSlider(x, y, width, 20, value, max, label) {
             @Override
             void set(int newValue) {
                 setter.accept(newValue);
@@ -109,28 +154,21 @@ public class NullEngineConfigScreen extends Screen {
     }
 
     private Component enabledLabel() {
-        return Component.literal("Culling: " + (enabled ? "ON" : "OFF"));
+        return Component.literal("NULL Engine: " + (enabled ? "ON" : "OFF"));
     }
 
-    private Component occlusionLabel() {
-        return Component.literal("Occlusion culling: " + (occlusion ? "ON (expensive)" : "OFF"));
-    }
-
-    private Component subpixelLabel() {
-        return Component.literal("Subpixel culling: " + (subpixelCulling ? "ON" : "OFF"));
-    }
-
-    private Component benchLabel() {
-        return Component.literal("Bench stats (log): " + (benchStats ? "ON" : "OFF"));
+    private static Component toggleLabel(String name, boolean value) {
+        return Component.literal(name + ": " + (value ? "ON" : "OFF"));
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 4 - 30, 0xFFFFFF);
+        int headerY = Math.max(12, this.height / 6 - 28);
+        graphics.drawCenteredString(this.font, this.title, this.width / 2, headerY, 0xFFFFFF);
         graphics.drawCenteredString(this.font,
                 Component.literal("Nothing Unnecessary Loaded, Lazily"),
-                this.width / 2, this.height / 4 - 16, 0x808080);
+                this.width / 2, headerY + 12, 0x808080);
     }
 
     @Override
@@ -163,8 +201,8 @@ public class NullEngineConfigScreen extends Screen {
         protected void updateMessage() {
             int value = current();
             setMessage(Component.literal(value == 0
-                    ? this.label + ": off (vanilla)"
-                    : this.label + ": " + value + " blocks"));
+                    ? this.label + ": off"
+                    : this.label + ": " + value + "m"));
         }
 
         @Override

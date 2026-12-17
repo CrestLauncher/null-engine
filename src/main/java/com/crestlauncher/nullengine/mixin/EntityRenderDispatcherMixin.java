@@ -2,21 +2,25 @@ package com.crestlauncher.nullengine.mixin;
 
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.cull.CullMath;
-import com.crestlauncher.nullengine.cull.OcclusionRay;
+import com.crestlauncher.nullengine.cull.OcclusionCache;
+import com.crestlauncher.nullengine.render.StaticEntityRenderer;
 import com.crestlauncher.nullengine.stats.CullStats;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * The single gate vanilla uses before an entity is rendered. Rejecting here
@@ -27,22 +31,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   <li>distance cull (opt-in; default off = lossless)</li>
  *   <li>subpixel cull (on by default): entities projecting below the pixel
  *       threshold at &gt;= 16 blocks are dropped</li>
- *   <li>occlusion cull (opt-in): every sampled point of the entity must be
- *       hidden behind opaque full blocks</li>
+ *   <li>occlusion cull (opt-in): samples AABB center, 8 inset corners, and
+ *       4 edge midpoints via {@code isSolidRender}, cached for a few ticks</li>
  * </ol>
  *
- * <p>Never culled: the local player, the camera entity, any player, named
- * entities, and glowing entities (their outline is meant to show through
- * walls). Large entities (&gt; 4 blocks wide/tall) skip occlusion, so bosses,
- * display entities and custom renderers that exceed their AABB stay safe.
+ * <p>Also hosts the Phase 2 hook in {@code render(...)} that routes resting
+ * armor stands and item frames through {@link StaticEntityRenderer} when
+ * {@code cacheStaticEntities} is enabled and no Iris shader pack is active.
  */
 @Mixin(EntityRenderDispatcher.class)
-public class EntityRenderDispatcherMixin {
+public abstract class EntityRenderDispatcherMixin {
+
+    @Shadow
+    public abstract <T extends Entity> EntityRenderer<? super T> getRenderer(T entity);
 
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private void nullengine$cull(Entity entity, Frustum frustum,
                                  double camX, double camY, double camZ,
-                                 org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+                                 CallbackInfoReturnable<Boolean> cir) {
         Config cfg = Config.get();
         if (!cfg.enabled) {
             return;
@@ -87,23 +93,46 @@ public class EntityRenderDispatcherMixin {
             }
         }
 
-        // 3) Occlusion (opt-in): cull only if EVERY sampled point is hidden.
+        // 3) Occlusion (opt-in): AABB corners/edges + tick cache.
         if (cfg.occlusion && mc.level != null && distSq > 144.0
                 && entity.getBbWidth() <= 4.0 && entity.getBbHeight() <= 4.0) {
             Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
-            double h = entity.getBbHeight();
-            boolean allHidden =
-                    OcclusionRay.segmentOccluded(mc.level, camPos.x, camPos.y, camPos.z, cx, cy, cz)
-                            && OcclusionRay.segmentOccluded(mc.level, camPos.x, camPos.y, camPos.z,
-                                    cx, entity.getY() + h * 0.75, cz)
-                            && OcclusionRay.segmentOccluded(mc.level, camPos.x, camPos.y, camPos.z,
-                                    cx, entity.getY() + h * 0.25, cz);
+            boolean allHidden = OcclusionCache.isOccludedCached(
+                    mc.level, entity.getId(), entity.getBoundingBox(),
+                    camPos.x, camPos.y, camPos.z,
+                    cx, entity.getY(), cz,
+                    cfg.occlusionCacheTicks);
             if (allHidden) {
                 if (cfg.benchStats) {
                     CullStats.occlusionCulled();
                 }
                 cir.setReturnValue(false);
             }
+        }
+    }
+
+    /**
+     * Phase 2: route supported resting entities (armor stands, item frames)
+     * through the cached GPU vertex buffer path. Falls back to vanilla whenever
+     * {@code StaticEntityRenderer.tryRenderCached} returns {@code false}.
+     */
+    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    private <E extends Entity> void nullengine$renderCachedEntity(E entity, double x, double y, double z,
+                                                                  float yaw, float partialTick,
+                                                                  PoseStack poseStack,
+                                                                  MultiBufferSource bufferSource,
+                                                                  int packedLight, CallbackInfo ci) {
+        Config cfg = Config.get();
+        if (!cfg.enabled || !cfg.cacheStaticEntities) {
+            return;
+        }
+        poseStack.pushPose();
+        poseStack.translate(x, y, z);
+        boolean rendered = StaticEntityRenderer.tryRenderCached(
+                entity, yaw, partialTick, poseStack, bufferSource, packedLight, getRenderer(entity));
+        poseStack.popPose();
+        if (rendered) {
+            ci.cancel();
         }
     }
 

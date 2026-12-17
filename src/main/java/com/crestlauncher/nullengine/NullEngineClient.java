@@ -1,17 +1,28 @@
 package com.crestlauncher.nullengine;
 
 import com.crestlauncher.nullengine.config.Config;
+import com.crestlauncher.nullengine.cull.OcclusionCache;
+import com.crestlauncher.nullengine.render.InstancedBatchQueue;
+import com.crestlauncher.nullengine.render.NametagTextCache;
+import com.crestlauncher.nullengine.render.RenderCacheManager;
+import com.crestlauncher.nullengine.render.RenderCompat;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * NULL Engine bootstrap.
  *
- * <p>Entity-rendering culling for 1.20.1: distance/subpixel/occlusion gates
- * at vanilla's render choke points, with lossless defaults. See
- * {@code docs/ENGINE.md} for the roadmap and {@code docs/BENCHMARKS.md} for
- * how gains are measured.
+ * <p>Client-side entity and block-entity rendering optimizations for 1.20.1
+ * (Fabric, official Mojang mappings): culling/LOD, AABB occlusion with tick
+ * cache, opt-in GPU vertex-buffer caching and instanced batching for static
+ * entities/block entities, and automatic cleanup on disconnect/reload.
  */
 public final class NullEngineClient implements ClientModInitializer {
     public static final String MOD_ID = "nullengine";
@@ -20,6 +31,36 @@ public final class NullEngineClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
-        LOGGER.info("NULL Engine initialised — Nothing Unnecessary Loaded, Lazily.");
+
+        // Free all GPU vertex buffers and caches on world leave.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                client.execute(NullEngineClient::clearAllCaches));
+
+        // Free all GPU vertex buffers and caches on resource-pack reload.
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+                new SimpleSynchronousResourceReloadListener() {
+                    private final ResourceLocation id = new ResourceLocation(MOD_ID, "cache_cleanup");
+
+                    @Override
+                    public ResourceLocation getFabricId() {
+                        return id;
+                    }
+
+                    @Override
+                    public void onResourceManagerReload(ResourceManager manager) {
+                        clearAllCaches();
+                    }
+                });
+
+        LOGGER.info("NULL Engine initialised (sodium={}, iris={}) — Nothing Unnecessary Loaded, Lazily.",
+                RenderCompat.isSodiumLoaded(), RenderCompat.isIrisLoaded());
+    }
+
+    /** Clears all cached GPU buffers, occlusion entries, and text width caches. */
+    public static void clearAllCaches() {
+        InstancedBatchQueue.clear();
+        RenderCacheManager.clearAll();
+        OcclusionCache.clear();
+        NametagTextCache.clear();
     }
 }

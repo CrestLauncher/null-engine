@@ -1,47 +1,38 @@
 # Changelog
 
-## [Unreleased] — 1.1.0
+## [1.2.0] — 2026-12-17
 
-- **Lossless defaults:** `maxEntityDistance` / `maxNametagDistance` now
-  default to `0` (vanilla) instead of 96/64 — a stock install changes no
-  pixels. Distance LOD is opt-in.
-- **Subpixel culling (new, on by default):** entities projecting below
-  0.5 px at ≥16 blocks are skipped (`subpixelCulling`,
-  `subpixelThresholdPx`).
-- **Occlusion correctness:** replaced the single centre `ClipContext`
-  raycast (which hid things through glass/foliage and could cull
-  partially-visible large entities) with an allocation-free voxel DDA
-  against opaque full blocks only, sampling 3 points per entity and
-  culling only when all are hidden. Entities >4 blocks skip occlusion.
-- **Shadow distance gate** (`maxShadowDistance`) and **block-entity
-  distance gate** (`maxBlockEntityDistance`, beacons exempt).
-- **Exemptions:** players (any), named entities and glowing entities are
-  never culled at any layer.
-- **Allocation-free hot paths** (M3, partial): distance/subpixel/shadow/
-  nametag/block-entity gates allocate nothing (component math instead of
-  `Vec3` accessors); the occlusion DDA reuses one mutable block position.
-- **Bench counters** (`benchStats`): per-layer cull counts logged every
-  10 s; protocol in `docs/BENCHMARKS.md`. Pure cull math unit-tested.
-- Config screen gains shadow/block-entity sliders and subpixel/bench
-  toggles. Upgrading keeps existing distance values; new keys default off
-  except subpixel culling on fresh installs.
+### Phase 1 — Fixes
+- Fixed `OcclusionRay` to use Mojang 1.20.1 `BlockState.isSolidRender(level, pos)` instead of Yarn `isOpaqueFullCube`.
+- Added `LivingEntityRendererMixin` and `ArmorStandRendererMixin` (sharing `NametagCullHelper` with `EntityRendererMixin`) so `maxNametagDistance` covers `LivingEntityRenderer` subclasses (including players and mobs) and armor stands.
+- Upgraded occlusion culling to sample the AABB center, 8 inset corners, and 4 horizontal edge midpoints (short-circuiting on the first visible ray) with a bounded per-entity tick cache (`OcclusionCache`, `occlusionCacheTicks`).
+- Added Gradle 8.8 wrapper scripts (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.properties`) and updated `.github/workflows/build.yml` to run `build test` with wrapper fallback until `gradle-wrapper.jar` is committed.
+- Triggered `CullStats.maybeLog` from block-entity and nametag gates so pure block-entity or player-only scenes emit `[bench]` summaries.
+
+### Phase 2 — Cached GPU Rendering & Instancing
+- Added `CachedGeometry`, `RecordingMultiBufferSource`, and LRU memory-capped `RenderCacheManager` (`maxCacheMemoryMb`, default 64 MiB).
+- Added `StaticEntityRenderer` and `EntityCacheKey` for resting armor stands and item frames (with strict fallbacks for invisibility, glowing, hurt overlay, fire, wobble/movement, enchantment glint, filled maps, and custom non-vanilla renderers).
+- Added `InstancedBatchQueue` and `LevelRendererMixin` to share a single VBO bind/state setup across identical resting entities (`entityInstancing`).
+- Added `StaticBlockEntityRenderer` and `BlockEntityCacheKey` for closed chests and signs/hanging signs including front and back text (falling back on open/animating chests, sign edit screen, and custom renderers).
+- Added `RenderCompat` detecting Iris 1.6.x and 1.7.x shader packs via reflection to disable the custom pipeline when shaders are active, plus Sodium 0.5.x detection.
+- Wired world-disconnect and resource-pack reload listeners in `NullEngineClient` to close and free all GPU vertex buffers.
+- Added per-feature toggles in `Config` and a two-column layout in `NullEngineConfigScreen` (all new rendering toggles default `false` for guaranteed vanilla visuals).
+
+### Phase 3 — Moving Entities
+- Added bounded LRU `NametagTextCache` (`fastEntityTransforms`, default `false`) to avoid redundant font width measurement for unchanged nametags; cleared on resource reload. Documented in-game `spark` profiling requirement before enabling by default.
+
+### Phase 4 — Benchmarks
+- Added `scripts/gen_scene.py` (with `--build-datapack` covering empty, 1k/5k/11k armor stands, chest+sign wall, mob farm, lobby proxy, occlusion, shadows, items).
+- Added `scripts/analyze_frames.py` (p50, avg FPS, 1%/0.1% lows, p95/p99/p99.9, mean, stdev, CV%).
+- Added `scripts/compare_benchmarks.py` (5+ run bootstrap CIs, ceiling `S_max`, `PENDING` / `PROVEN IMPOSSIBLE` / `INCONCLUSIVE` / `ACHIEVED` / `NOT ACHIEVED` verdicts).
+- Added `scripts/README.md` runbook.
+
+## [1.1.0]
+
+- Lossless defaults (`maxEntityDistance` / `maxNametagDistance` default to `0`).
+- Subpixel culling (on by default, 0.5 px at >=16 blocks).
+- Shadow and block-entity distance gates, bench counters, and `CullMathTest`.
 
 ## [1.0.0] - 2026-12-16
 
-First release of NULL Engine — _Nothing Unnecessary Loaded, Lazily_ — for
-Minecraft 1.20.1 (Fabric).
-
-- **Distance culling (M1):** entities beyond `maxEntityDistance` (default 96
-  blocks) are not rendered. The check runs at vanilla's render gate, so the
-  model, nametag and shadow are all skipped together.
-- **Nametag LOD (M2):** nametags beyond `maxNametagDistance` (default 64
-  blocks) are skipped while the entity itself keeps rendering.
-- **Occlusion culling (M4, opt-in):** when enabled, entities behind solid
-  blocks are rejected using a camera-to-entity raycast. Off by default — it
-  costs a raycast per entity and can hide things through glass/foliage.
-- **In-game settings (M5):** ModMenu → NULL Engine → Config, with an enable
-  toggle, entity-distance slider, nametag-distance slider and an occlusion
-  toggle. Changes apply live; values persist to `config/nullengine.json`.
-- The cull path is allocation-free in the common case (M3).
-- Never culls the local player or the camera entity (third person, spectator,
-  riding).
+- Initial release: distance culling, nametag LOD, opt-in occlusion, ModMenu config screen.
