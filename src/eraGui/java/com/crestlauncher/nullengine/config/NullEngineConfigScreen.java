@@ -261,9 +261,9 @@ public class NullEngineConfigScreen extends Screen {
 
     private static java.lang.invoke.MethodHandle lookupSuperScroll(int params) {
         try {
-            java.lang.reflect.MethodType type = params == 3
-                    ? java.lang.reflect.MethodType.methodType(boolean.class, double.class, double.class, double.class)
-                    : java.lang.reflect.MethodType.methodType(boolean.class, double.class, double.class, double.class, double.class);
+            java.lang.invoke.MethodType type = params == 3
+                    ? java.lang.invoke.MethodType.methodType(boolean.class, double.class, double.class, double.class)
+                    : java.lang.invoke.MethodType.methodType(boolean.class, double.class, double.class, double.class, double.class);
             for (java.lang.reflect.Method m : Screen.class.getMethods()) {
                 if (m.getName().equals("mouseScrolled") && m.getParameterCount() == params) {
                     return java.lang.invoke.MethodHandles.privateLookupIn(Screen.class, java.lang.invoke.MethodHandles.lookup())
