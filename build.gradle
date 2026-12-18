@@ -25,7 +25,11 @@ loom {
 def mcVersion = project.minecraft_version.toString()
 def isRenderStateEra = ['1.21.2', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.7', '1.21.8'].contains(mcVersion)
 def isEra165 = ['1.21.5', '1.21.6', '1.21.7', '1.21.8'].contains(mcVersion)
-if (isEra165) {
+def isSubmitEra = ['1.21.9', '1.21.10', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4.1'].contains(mcVersion)
+if (isSubmitEra) {
+    // Submit-node era: self-contained stubs (no era162 dirs, avoids duplicates).
+    sourceSets.main.java.srcDir 'src/eraSub/java'
+} else if (isEra165) {
     // VertexBuffer removed in 1.21.5: stub CachedGeometry + discarding recorder,
     // plus era162 static/shadow/render mixins (dispatcher bake is 8-arg there too).
     sourceSets.main.java.srcDir 'src/era165/java'
