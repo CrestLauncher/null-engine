@@ -34,6 +34,7 @@ import java.util.List;
  */
 public final class StaticBlockEntityRenderer {
     private static final BlockEntityCacheKey LOOKUP_KEY = BlockEntityCacheKey.createScratch();
+    private static boolean baking;
 
     private StaticBlockEntityRenderer() {
     }
@@ -47,6 +48,9 @@ public final class StaticBlockEntityRenderer {
     public static boolean tryRenderCached(BlockEntity blockEntity, float partialTick,
                                           PoseStack poseStack, MultiBufferSource bufferSource,
                                           BlockEntityRenderer renderer) {
+        if (baking) {
+            return false;
+        }
         Config cfg = Config.get();
         if (!cfg.enabled || !cfg.cacheStaticBlockEntities || !RenderCompat.canUseCustomPipeline()) {
             return false;
@@ -101,6 +105,7 @@ public final class StaticBlockEntityRenderer {
             }
             PoseStack bakeStack = new PoseStack();
             RecordingMultiBufferSource recorder = new RecordingMultiBufferSource();
+            baking = true;
             try {
                 Minecraft.getInstance().getBlockEntityRenderDispatcher().render(blockEntity, 0.0f, bakeStack, recorder);
             } catch (RuntimeException e) {
@@ -109,6 +114,8 @@ public final class StaticBlockEntityRenderer {
                     CullStats.blockEntityCacheFallback();
                 }
                 return false;
+            } finally {
+                baking = false;
             }
             if (recorder.isAborted()) {
                 recorder.discardAll();

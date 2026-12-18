@@ -48,6 +48,7 @@ public final class StaticEntityRenderer {
     private static final ObjectPool<PoseStack> POSE_STACK_POOL = new ObjectPool<>(8, PoseStack::new);
     private static final Int2ObjectOpenHashMap<DirectEntry> FAST_ENTITY_CACHE = new Int2ObjectOpenHashMap<>(512);
     private static long lastClearTick = Long.MIN_VALUE;
+    private static net.minecraft.world.level.Level lastLevel;
 
     private StaticEntityRenderer() {
     }
@@ -56,6 +57,7 @@ public final class StaticEntityRenderer {
         FAST_ENTITY_CACHE.clear();
         POSE_STACK_POOL.clear();
         lastClearTick = Long.MIN_VALUE;
+        lastLevel = null;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -77,6 +79,10 @@ public final class StaticEntityRenderer {
             return false;
         }
         long gameTime = mc.level.getGameTime();
+        if (mc.level != lastLevel) {
+            FAST_ENTITY_CACHE.clear();
+            lastLevel = mc.level;
+        }
         RenderCacheManager.checkLevel(mc.level);
 
         if (gameTime != lastClearTick && FAST_ENTITY_CACHE.size() > MAX_FAST_ENTRIES) {

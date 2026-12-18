@@ -58,11 +58,7 @@ public final class RecordingMultiBufferSource implements MultiBufferSource {
         // shortcut: GPU caching disabled on 1.21.5+ (VertexBuffer removed in
         // the GpuBuffer rewrite, see era165 CachedGeometry); recorded meshes
         // are discarded and callers fall back to vanilla rendering.
-        for (BufferBuilder builder : builders.values()) {
-            builder.build();
-        }
-        closeByteBuffers();
-        builders.clear();
+        discardAll();
         return List.of();
     }
 

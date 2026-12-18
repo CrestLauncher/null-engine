@@ -19,7 +19,8 @@ public class EntityRendererMixin {
 
     // Dual handlers (require = 0): exactly one signature exists per era
     // (1-arg <= 1.21.1, 2-arg with distance >= 1.21.2).
-    @Inject(method = "shouldShowName", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Entity;)Z",
+            at = @At("HEAD"), cancellable = true, require = 0)
     private void nullengine$nametagDistance(Entity entity, CallbackInfoReturnable<Boolean> cir) {
         if (NametagCullHelper.shouldHideNametag(entity)) {
             cir.setReturnValue(false);

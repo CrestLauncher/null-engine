@@ -58,21 +58,26 @@ public final class RecordingMultiBufferSource implements MultiBufferSource {
             return List.of();
         }
         List<CachedGeometry> result = new ArrayList<>(builders.size());
-        for (Map.Entry<RenderType, BufferBuilder> entry : builders.entrySet()) {
-            MeshData mesh = entry.getValue().build();
-            if (mesh != null) {
-                var drawState = mesh.drawState();
-                if (drawState.vertexCount() > 0) {
-                    CachedGeometry geom = CachedGeometry.upload(entry.getKey(), drawState.vertexCount(),
-                            drawState.format(), drawState.mode(), mesh.vertexBuffer(), vb -> vb.upload(mesh));
-                    if (geom != null) {
-                        result.add(geom);
+        try {
+            for (Map.Entry<RenderType, BufferBuilder> entry : builders.entrySet()) {
+                MeshData mesh = entry.getValue().build();
+                if (mesh != null) {
+                    var drawState = mesh.drawState();
+                    if (drawState.vertexCount() > 0) {
+                        CachedGeometry geom = CachedGeometry.upload(entry.getKey(), drawState.vertexCount(),
+                                drawState.format(), drawState.mode(), mesh.vertexBuffer(), vb -> vb.upload(mesh));
+                        if (geom != null) {
+                            result.add(geom);
+                        }
+                    } else {
+                        mesh.close();
                     }
                 }
             }
+        } finally {
+            closeByteBuffers();
+            builders.clear();
         }
-        closeByteBuffers();
-        builders.clear();
         return result;
     }
 

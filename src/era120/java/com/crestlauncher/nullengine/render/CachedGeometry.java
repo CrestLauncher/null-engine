@@ -83,17 +83,17 @@ public final class CachedGeometry implements AutoCloseable {
         if (format == DefaultVertexFormat.NEW_ENTITY
                 && mode == VertexFormat.Mode.QUADS
                 && vCount >= 4 && (vCount % 4 == 0)) {
-            ByteBuffer src = vertices;
-            if (src != null) {
-                ByteBuffer dup = src.duplicate();
-                int stride = 36;
+            int stride = 36;
+            ByteBuffer dup = vertices.duplicate();
+            int start = dup.position();
+            if (format.getVertexSize() == stride && dup.remaining() >= vCount * stride) {
                 int quadCount = vCount / 4;
                 triVertCount = quadCount * 6;
                 ByteBuffer triBuf = org.lwjgl.BufferUtils.createByteBuffer(triVertCount * stride);
                 byte[] vert = new byte[stride];
                 int[] order = {0, 1, 2, 0, 2, 3};
                 for (int q = 0; q < quadCount; q++) {
-                    int base = q * 4 * stride;
+                    int base = start + q * 4 * stride;
                     for (int k = 0; k < 6; k++) {
                         dup.position(base + order[k] * stride);
                         dup.get(vert, 0, stride);

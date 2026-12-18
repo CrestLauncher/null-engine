@@ -48,6 +48,8 @@ public final class StaticEntityRenderer {
     private static final ObjectPool<PoseStack> POSE_STACK_POOL = new ObjectPool<>(8, PoseStack::new);
     private static final Int2ObjectOpenHashMap<DirectEntry> FAST_ENTITY_CACHE = new Int2ObjectOpenHashMap<>(512);
     private static long lastClearTick = Long.MIN_VALUE;
+    private static net.minecraft.world.level.Level lastLevel;
+    private static boolean baking;
 
     private StaticEntityRenderer() {
     }
@@ -56,6 +58,7 @@ public final class StaticEntityRenderer {
         FAST_ENTITY_CACHE.clear();
         POSE_STACK_POOL.clear();
         lastClearTick = Long.MIN_VALUE;
+        lastLevel = null;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -63,6 +66,9 @@ public final class StaticEntityRenderer {
                                           PoseStack poseStack, double x, double y, double z,
                                           MultiBufferSource bufferSource, int packedLight,
                                           EntityRenderer renderer) {
+        if (baking) {
+            return false;
+        }
         Config cfg = Config.get();
         if (!cfg.enabled || !cfg.cacheStaticEntities || !RenderCompat.canUseCustomPipeline()) {
             return false;
@@ -77,6 +83,10 @@ public final class StaticEntityRenderer {
             return false;
         }
         long gameTime = mc.level.getGameTime();
+        if (mc.level != lastLevel) {
+            FAST_ENTITY_CACHE.clear();
+            lastLevel = mc.level;
+        }
         RenderCacheManager.checkLevel(mc.level);
 
         if (gameTime != lastClearTick && FAST_ENTITY_CACHE.size() > MAX_FAST_ENTRIES) {
@@ -131,6 +141,7 @@ public final class StaticEntityRenderer {
                 PoseStack bakeStack = POSE_STACK_POOL.acquire();
                 bakeStack.setIdentity();
                 RecordingMultiBufferSource recorder = new RecordingMultiBufferSource();
+                baking = true;
                 try {
                     Minecraft.getInstance().getEntityRenderDispatcher()
                             .render(entity, 0.0, 0.0, 0.0, yaw, bakeStack, recorder, packedLight);
@@ -141,6 +152,7 @@ public final class StaticEntityRenderer {
                     }
                     return false;
                 } finally {
+                    baking = false;
                     bakeStack.setIdentity();
                     POSE_STACK_POOL.release(bakeStack);
                 }

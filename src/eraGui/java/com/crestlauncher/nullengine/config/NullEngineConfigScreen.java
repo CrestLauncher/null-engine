@@ -74,7 +74,7 @@ public class NullEngineConfigScreen extends Screen {
         this.shadowDistance = clamp(cfg.maxShadowDistance, 0, MAX_SHADOW_DISTANCE);
         this.blockEntityDistance = clamp(cfg.maxBlockEntityDistance, 0, MAX_BLOCK_ENTITY_DISTANCE);
         this.particleDistance = clamp(cfg.maxParticleDistance, 0, MAX_PARTICLE_DISTANCE);
-        this.cacheMemoryMb = clamp(cfg.maxCacheMemoryMb, 16, MAX_CACHE_MB);
+        this.cacheMemoryMb = clamp(cfg.maxCacheMemoryMb, 4, MAX_CACHE_MB);
         this.occlusionCacheTicks = clamp(cfg.occlusionCacheTicks, 0, MAX_OCC_TICKS);
         this.animLodDistance = clamp(cfg.entityAnimLodDistance, 0, MAX_ANIM_LOD);
         this.occlusion = cfg.occlusion;
@@ -183,7 +183,7 @@ public class NullEngineConfigScreen extends Screen {
         if (RenderCompat.isEntityCullingLoaded()) {
             occTip += " Hint: EntityCulling is installed—leave this OFF to avoid double raycast overhead.";
         }
-        addSlider(c1, y, colW, cacheMemoryMb, 16, MAX_CACHE_MB, "Cache MB", "MB",
+        addSlider(c1, y, colW, cacheMemoryMb, 4, MAX_CACHE_MB, "Cache MB", "MB",
                 "Soft GPU memory limit for cached meshes. Oldest unused meshes are freed automatically.",
                 v -> cacheMemoryMb = v);
         addToggle(c2, y, colW, "Occlusion", occlusion, occTip,
