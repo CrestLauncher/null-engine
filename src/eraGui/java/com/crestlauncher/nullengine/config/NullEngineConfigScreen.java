@@ -299,11 +299,11 @@ public class NullEngineConfigScreen extends Screen {
     private boolean superMouseScrolled(double mouseX, double mouseY, double delta) {
         try {
             if (SUPER_SCROLL_3 != null) {
-                boolean result = SUPER_SCROLL_3.bindTo(this).invokeExact(mouseX, mouseY, delta);
+                boolean result = (boolean) SUPER_SCROLL_3.bindTo(this).invokeExact(mouseX, mouseY, delta);
                 return result;
             }
             if (SUPER_SCROLL_4 != null) {
-                boolean result = SUPER_SCROLL_4.bindTo(this).invokeExact(mouseX, mouseY, 0.0, delta);
+                boolean result = (boolean) SUPER_SCROLL_4.bindTo(this).invokeExact(mouseX, mouseY, 0.0, delta);
                 return result;
             }
         } catch (Throwable ignored) {
