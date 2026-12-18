@@ -36,6 +36,31 @@ public final class EntityCacheKey {
         }
     }
 
+    // shortcut: isShowArms() (<=1.21.1) renamed showArms() in 1.21.2+;
+    // reflective lookup so one source compiles on both eras.
+    private static final java.lang.reflect.Method SHOW_ARMS = lookupStandMethod();
+
+    private static java.lang.reflect.Method lookupStandMethod() {
+        for (String name : new String[]{"isShowArms", "showArms"}) {
+            try {
+                return ArmorStand.class.getMethod(name);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean showArms(ArmorStand stand) {
+        if (SHOW_ARMS == null) {
+            return false;
+        }
+        try {
+            return (Boolean) SHOW_ARMS.invoke(stand);
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
+    }
+
     private Class<?> entityClass;
     private int flags;
     private int packedLight;
@@ -70,7 +95,7 @@ public final class EntityCacheKey {
 
     public EntityCacheKey setForArmorStand(ArmorStand stand, int packedLight) {
         int f = (stand.isSmall() ? 1 : 0)
-                | (stand.isShowArms() ? 2 : 0)
+                | (showArms(stand) ? 2 : 0)
                 | (stand.isNoBasePlate() ? 4 : 0)
                 | (stand.isMarker() ? 8 : 0);
         int yawQ = Math.round(stand.getYRot() * 4.0f);

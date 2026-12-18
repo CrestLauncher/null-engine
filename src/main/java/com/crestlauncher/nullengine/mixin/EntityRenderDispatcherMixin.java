@@ -4,23 +4,16 @@ import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.CullMath;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
-import com.crestlauncher.nullengine.render.StaticEntityRenderer;
 import com.crestlauncher.nullengine.stats.CullStats;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -36,24 +29,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *       4 edge midpoints via {@code isSolidRender}, cached via primitive map</li>
  * </ol>
  *
- * <p>Also hosts cached GPU rendering and animation-rate LOD (snapping sub-tick
- * {@code partialTick} to {@code 0.0f} beyond {@code entityAnimLodDistance}).
+ * <p>Cached GPU rendering, animation LOD, and shadow gates live in their
+ * own per-era mixins ({@code EntityRenderDispatcherRenderMixin} /
+ * {@code EntityRenderDispatcherShadowMixin}).
  */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherMixin {
-
-    @Shadow
-    public abstract <T extends Entity> EntityRenderer<? super T> getRenderer(T entity);
-
-    @Shadow
-    public abstract <E extends Entity> void render(E entity, double x, double y, double z,
-                                                   float yaw, float partialTick,
-                                                   PoseStack poseStack,
-                                                   MultiBufferSource bufferSource,
-                                                   int packedLight);
-
-    @Unique
-    private boolean nullengine$inAnimLod;
 
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private void nullengine$cull(Entity entity, Frustum frustum,
@@ -122,46 +103,6 @@ public abstract class EntityRenderDispatcherMixin {
                         CullStats.occlusionCulled();
                     }
                     cir.setReturnValue(false);
-                }
-            }
-        }
-    }
-
-    @Inject(method = "render(Lnet/minecraft/world/entity/Entity;DDDFFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-            at = @At("HEAD"), cancellable = true)
-    private <E extends Entity> void nullengine$renderCachedEntity(E entity, double x, double y, double z,
-                                                                  float yaw, float partialTick,
-                                                                  PoseStack poseStack,
-                                                                  MultiBufferSource bufferSource,
-                                                                  int packedLight, CallbackInfo ci) {
-        Config cfg = Config.get();
-        if (!cfg.enabled) {
-            return;
-        }
-        if (cfg.cacheStaticEntities) {
-            boolean rendered = StaticEntityRenderer.tryRenderCached(
-                    entity, yaw, partialTick, poseStack, x, y, z, bufferSource, packedLight, getRenderer(entity));
-            if (rendered) {
-                ci.cancel();
-                return;
-            }
-        }
-        // Hooked Anim LOD: skip sub-tick interpolation math for far non-player entities.
-        if (cfg.entityAnimLodDistance > 0.0 && !nullengine$inAnimLod && partialTick != 0.0f
-                && !(entity instanceof Player) && !entity.hasCustomName()) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
-                Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
-                if (CullMath.exceedsDistanceSq(
-                        entity.getX() - cam.x, entity.getY() - cam.y, entity.getZ() - cam.z,
-                        cfg.entityAnimLodDistance)) {
-                    nullengine$inAnimLod = true;
-                    try {
-                        render(entity, x, y, z, yaw, 0.0f, poseStack, bufferSource, packedLight);
-                    } finally {
-                        nullengine$inAnimLod = false;
-                    }
-                    ci.cancel();
                 }
             }
         }

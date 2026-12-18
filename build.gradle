@@ -19,10 +19,11 @@ loom {
 // Per-era source dirs, selected by MC version (no excludes):
 // - recorder: era120rec (1.20.x BufferBuilder/RenderedBuffer) vs
 //   era121rec (1.21.x ByteBufferBuilder/MeshData)
-// - static bake + shadow mixin: era120 (<=1.21.1) vs era162 (1.21.2-1.21.4
-//   render-state); later eras add their own dir + entry above.
+// - static bake + shadow/render mixins + CachedGeometry: era120
+//   (<=1.21.1) vs era162 (1.21.2-1.21.8 render-state); later eras add
+//   their own era dir + entry above.
 def mcVersion = project.minecraft_version.toString()
-def isRenderStateEra = ['1.21.2', '1.21.3', '1.21.4'].contains(mcVersion)
+def isRenderStateEra = ['1.21.2', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.7', '1.21.8'].contains(mcVersion)
 sourceSets.main.java.srcDir mcVersion.startsWith('1.21') ? 'src/era121rec/java' : 'src/era120rec/java'
 sourceSets.main.java.srcDir isRenderStateEra ? 'src/era162/java' : 'src/era120/java'
 

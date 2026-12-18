@@ -14,37 +14,56 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Shadow distance/dedup gate for the render-state era (1.21.2-1.21.4):
+ * Shadow distance/dedup gate for the render-state eras (1.21.2-1.21.8):
  * {@code renderShadow} takes the extracted {@link EntityRenderState}
- * (whose {@code distanceToCameraSq} replaces manual camera math). The
- * pre-render-state variant lives in {@code src/era120/java}.
+ * (whose {@code distanceToCameraSq} replaces manual camera math) and
+ * dropped its {@code tickDelta} parameter in 1.21.5 — dual handlers,
+ * exactly one applies per version. The pre-render-state variant lives
+ * in {@code src/era120/java}.
  */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherShadowMixin {
 
-    @Inject(method = "renderShadow", at = @At("HEAD"), cancellable = true)
-    private static void nullengine$shadow(PoseStack poseStack, MultiBufferSource bufferSource,
-                                          EntityRenderState state, float opacity, float tickDelta,
-                                          LevelReader level, float radius, CallbackInfo ci) {
+    @Inject(method = "renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FFLnet/minecraft/world/level/LevelReader;F)V",
+            at = @At("HEAD"), cancellable = true, require = 0)
+    private static void nullengine$shadow7(PoseStack poseStack, MultiBufferSource bufferSource,
+                                           EntityRenderState state, float opacity, float tickDelta,
+                                           LevelReader level, float radius, CallbackInfo ci) {
+        if (nullengine$shouldCancel(state, radius)) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "renderShadow(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FLnet/minecraft/world/level/LevelReader;F)V",
+            at = @At("HEAD"), cancellable = true, require = 0)
+    private static void nullengine$shadow6(PoseStack poseStack, MultiBufferSource bufferSource,
+                                           EntityRenderState state, float opacity,
+                                           LevelReader level, float radius, CallbackInfo ci) {
+        if (nullengine$shouldCancel(state, radius)) {
+            ci.cancel();
+        }
+    }
+
+    private static boolean nullengine$shouldCancel(EntityRenderState state, float radius) {
         Config cfg = Config.get();
         if (!cfg.enabled) {
-            return;
+            return false;
         }
         if (cfg.dedupShadows && ShadowDedupCache.isDuplicate(state.x, state.y, state.z, radius)) {
             if (cfg.benchStats) {
                 CullStats.shadowCulled();
             }
-            ci.cancel();
-            return;
+            return true;
         }
         if (cfg.maxShadowDistance <= 0.0) {
-            return;
+            return false;
         }
         if (state.distanceToCameraSq > cfg.maxShadowDistance * cfg.maxShadowDistance) {
             if (cfg.benchStats) {
                 CullStats.shadowCulled();
             }
-            ci.cancel();
+            return true;
         }
+        return false;
     }
 }

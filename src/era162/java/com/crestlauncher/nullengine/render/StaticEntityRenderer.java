@@ -190,7 +190,7 @@ public final class StaticEntityRenderer {
         return true;
     }
 
-    private static boolean canCacheArmorStand(ArmorStand stand, EntityRenderer<?> renderer, long gameTime) {
+    private static boolean canCacheArmorStand(ArmorStand stand, EntityRenderer<?, ?> renderer, long gameTime) {
         if (renderer.getClass() != ArmorStandRenderer.class) {
             return false;
         }
@@ -210,7 +210,7 @@ public final class StaticEntityRenderer {
         return true;
     }
 
-    private static boolean canCacheItemFrame(ItemFrame frame, EntityRenderer<?> renderer) {
+    private static boolean canCacheItemFrame(ItemFrame frame, EntityRenderer<?, ?> renderer) {
         if (renderer.getClass() != ItemFrameRenderer.class) {
             return false;
         }

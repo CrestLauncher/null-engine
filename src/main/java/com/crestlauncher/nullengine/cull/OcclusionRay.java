@@ -155,8 +155,36 @@ public final class OcclusionRay {
         return false;
     }
 
+    // shortcut: isSolidRender(BlockAndTintGetter, BlockPos) pre-1.21.2 vs
+    // no-arg 1.21.2+ via cached reflection (method scan avoids era-specific
+    // parameter types); upgrade to per-era sources if occlusion profiling shows cost.
+    private static final java.lang.reflect.Method IS_SOLID_RENDER_2 = lookupSolidRender(2);
+    private static final java.lang.reflect.Method IS_SOLID_RENDER_0 = lookupSolidRender(0);
+
+    private static java.lang.reflect.Method lookupSolidRender(int params) {
+        for (java.lang.reflect.Method m : BlockState.class.getMethods()) {
+            if (m.getName().equals("isSolidRender") && m.getParameterCount() == params) {
+                return m;
+            }
+        }
+        return null;
+    }
+
     private static boolean isOccluder(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.canOcclude() && state.isSolidRender(level, pos);
+        if (!state.canOcclude()) {
+            return false;
+        }
+        try {
+            if (IS_SOLID_RENDER_2 != null) {
+                return (Boolean) IS_SOLID_RENDER_2.invoke(state, level, pos);
+            }
+            if (IS_SOLID_RENDER_0 != null) {
+                return (Boolean) IS_SOLID_RENDER_0.invoke(state);
+            }
+            return false;
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
     }
 }

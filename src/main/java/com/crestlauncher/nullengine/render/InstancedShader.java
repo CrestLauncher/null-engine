@@ -129,21 +129,70 @@ final class InstancedShader {
         return programId;
     }
 
+    // shortcut: RenderSystem shader-fog getters removed in 1.21.2+; reflective
+    // lookup with no-fog defaults (era162 instanced draws stay unfogged),
+    // upgrade to per-era sources if instanced fog is needed there.
+    private static final float[] NO_FOG_COLOR = {0.0f, 0.0f, 0.0f, 1.0f};
+    private static final java.lang.reflect.Method FOG_START = lookupRenderSystem("getShaderFogStart");
+    private static final java.lang.reflect.Method FOG_END = lookupRenderSystem("getShaderFogEnd");
+    private static final java.lang.reflect.Method FOG_COLOR = lookupRenderSystem("getShaderFogColor");
+
+    private static java.lang.reflect.Method lookupRenderSystem(String name) {
+        try {
+            return RenderSystem.class.getMethod(name);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    private static float fogStart() {
+        if (FOG_START == null) {
+            return 0.0f;
+        }
+        try {
+            return (Float) FOG_START.invoke(null);
+        } catch (ReflectiveOperationException e) {
+            return 0.0f;
+        }
+    }
+
+    private static float fogEnd() {
+        if (FOG_END == null) {
+            return Float.POSITIVE_INFINITY;
+        }
+        try {
+            return (Float) FOG_END.invoke(null);
+        } catch (ReflectiveOperationException e) {
+            return Float.POSITIVE_INFINITY;
+        }
+    }
+
+    private static float[] fogColor() {
+        if (FOG_COLOR == null) {
+            return NO_FOG_COLOR;
+        }
+        try {
+            return (float[]) FOG_COLOR.invoke(null);
+        } catch (ReflectiveOperationException e) {
+            return NO_FOG_COLOR;
+        }
+    }
+
     static void uploadUniforms(Matrix4f projection) {
         if (projMatLoc >= 0) {
             projection.get(PROJ_ARRAY);
             GL20C.glUniformMatrix4fv(projMatLoc, false, PROJ_ARRAY);
         }
 
-        // Fog parity with vanilla RenderSystem.
+        // Fog parity with vanilla RenderSystem (best-effort on 1.21.2+).
         if (fogStartLoc >= 0) {
-            GL20C.glUniform1f(fogStartLoc, RenderSystem.getShaderFogStart());
+            GL20C.glUniform1f(fogStartLoc, fogStart());
         }
         if (fogEndLoc >= 0) {
-            GL20C.glUniform1f(fogEndLoc, RenderSystem.getShaderFogEnd());
+            GL20C.glUniform1f(fogEndLoc, fogEnd());
         }
         if (fogColorLoc >= 0) {
-            float[] fc = RenderSystem.getShaderFogColor();
+            float[] fc = fogColor();
             GL20C.glUniform4f(fogColorLoc, fc[0], fc[1], fc[2], fc[3]);
         }
 

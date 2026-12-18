@@ -1,7 +1,6 @@
 package com.crestlauncher.nullengine.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL15C;
@@ -76,12 +75,11 @@ public final class InstancedBatchQueue {
             }
 
             if (!drewInstanced) {
-                // Fallback path: shared VBO bind + per-instance drawWithShader.
-                ShaderInstance shader = geom.beginInstancedBatch();
-                if (shader != null) {
+                // Fallback path: shared VBO bind + per-instance draw.
+                if (geom.beginInstancedBatch()) {
                     for (int i = 0; i < count; i++) {
                         SCRATCH_MAT.set(list.data, i * FLOATS_PER_MAT4);
-                        geom.drawBoundInstance(SCRATCH_MAT, projection, shader);
+                        geom.drawBoundInstance(SCRATCH_MAT, projection);
                     }
                     geom.endInstancedBatch();
                 }

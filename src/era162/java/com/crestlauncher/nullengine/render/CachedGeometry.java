@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
+import com.mojang.blaze3d.buffers.BufferUsage;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
@@ -28,7 +28,7 @@ import java.util.function.Consumer;
  *       buffer when the format is {@link DefaultVertexFormat#NEW_ENTITY} and
  *       the GL 3.3 instanced shader is ready. Draws thousands of identical
  *       resting entities in <b>1 draw call</b>.</li>
- *   <li><b>Fallback batched draw</b> via {@link VertexBuffer#drawWithShader}
+ *   <li><b>Fallback batched draw</b> via {@link VertexBuffer#drawWithRenderType}
  *       for any other vertex format or if hardware instancing fails to init.</li>
  * </ol>
  *
@@ -127,7 +127,7 @@ public final class CachedGeometry implements AutoCloseable {
             }
         }
 
-        VertexBuffer mcVbo = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        VertexBuffer mcVbo = new VertexBuffer(BufferUsage.STATIC);
         mcVbo.bind();
         uploader.accept(mcVbo);
         VertexBuffer.unbind();
@@ -207,32 +207,24 @@ public final class CachedGeometry implements AutoCloseable {
             return;
         }
         renderType.setupRenderState();
-        ShaderInstance shader = RenderSystem.getShader();
-        if (shader != null) {
-            vertexBuffer.bind();
-            vertexBuffer.drawWithShader(modelView, projection, shader);
-            VertexBuffer.unbind();
-        }
+        vertexBuffer.bind();
+        vertexBuffer.drawWithRenderType(renderType);
+        VertexBuffer.unbind();
         renderType.clearRenderState();
     }
 
-    public ShaderInstance beginInstancedBatch() {
+    public boolean beginInstancedBatch() {
         if (closed) {
-            return null;
+            return false;
         }
         renderType.setupRenderState();
-        ShaderInstance shader = RenderSystem.getShader();
-        if (shader == null) {
-            renderType.clearRenderState();
-            return null;
-        }
         vertexBuffer.bind();
-        return shader;
+        return true;
     }
 
-    public void drawBoundInstance(Matrix4f modelView, Matrix4f projection, ShaderInstance shader) {
-        if (!closed && shader != null) {
-            vertexBuffer.drawWithShader(modelView, projection, shader);
+    public void drawBoundInstance(Matrix4f modelView, Matrix4f projection) {
+        if (!closed) {
+            vertexBuffer.drawWithRenderType(renderType);
         }
     }
 
