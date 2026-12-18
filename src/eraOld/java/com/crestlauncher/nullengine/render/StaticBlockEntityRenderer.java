@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.ChestRenderer;
-import net.minecraft.client.renderer.blockentity.HangingSignRenderer;
 import net.minecraft.client.renderer.blockentity.SignRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.level.Level;
@@ -18,7 +17,6 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.HangingSignBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import org.joml.Matrix4f;
 
@@ -72,15 +70,6 @@ public final class StaticBlockEntityRenderer {
                 return false;
             }
             LOOKUP_KEY.setForChest(chest, packedLight, packedOverlay);
-        } else if (blockEntity instanceof HangingSignBlockEntity hangingSign) {
-            if (renderer.getClass() != HangingSignRenderer.class
-                    || Minecraft.getInstance().screen instanceof AbstractSignEditScreen) {
-                if (cfg.benchStats) {
-                    CullStats.blockEntityCacheFallback();
-                }
-                return false;
-            }
-            LOOKUP_KEY.setForSign(hangingSign, packedLight, packedOverlay);
         } else if (blockEntity instanceof SignBlockEntity sign) {
             if (renderer.getClass() != SignRenderer.class
                     || Minecraft.getInstance().screen instanceof AbstractSignEditScreen) {

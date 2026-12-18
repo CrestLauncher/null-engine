@@ -2,7 +2,6 @@ package com.crestlauncher.nullengine.render;
 
 import net.minecraft.core.Direction;
 import net.minecraft.core.Rotations;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
@@ -194,7 +193,10 @@ public final class EntityCacheKey {
         if (stack.isEmpty()) {
             return 0;
         }
-        int h = BuiltInRegistries.ITEM.getId(stack.getItem());
+        // Identity hash instead of registry id: BuiltInRegistries only
+        // exists on 1.19.3+ (cache is in-memory only, cross-restart
+        // stability not required; item singletons keep identity stable per run).
+        int h = System.identityHashCode(stack.getItem());
         h = 31 * h + stack.getDamageValue();
         h = 31 * h + (stack.hasFoil() ? 1 : 0);
         Object tagLike = invokeTag(stack);
