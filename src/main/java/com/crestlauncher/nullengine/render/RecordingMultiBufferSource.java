@@ -61,9 +61,11 @@ public final class RecordingMultiBufferSource implements MultiBufferSource {
             if (!builder.building()) {
                 continue;
             }
-            BufferBuilder.RenderedBuffer rendered = builder.endOrDiscardIfEmpty();
+            var rendered = builder.endOrDiscardIfEmpty();
             if (rendered != null) {
-                CachedGeometry geom = CachedGeometry.upload(entry.getKey(), rendered);
+                var drawState = rendered.drawState();
+                CachedGeometry geom = CachedGeometry.upload(entry.getKey(), drawState.vertexCount(),
+                        drawState.format(), drawState.mode(), rendered.vertexBuffer(), vb -> vb.upload(rendered));
                 if (geom != null) {
                     result.add(geom);
                 }

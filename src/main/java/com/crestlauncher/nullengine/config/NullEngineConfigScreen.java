@@ -252,8 +252,18 @@ public class NullEngineConfigScreen extends Screen {
         }
     }
 
-    @Override
+    // shortcut: both signatures kept so this one source compiles against
+    // 1.20.1 (3-arg) and 1.20.2+ (4-arg); super.mouseScrolled forwarding is
+    // dropped, upgrade to per-era sources if focused-widget scroll is needed.
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        return handleScroll(delta);
+    }
+
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        return handleScroll(scrollY);
+    }
+
+    private boolean handleScroll(double delta) {
         if (maxScroll > 0) {
             int next = clamp(scrollOffset - delta * 18.0, 0, maxScroll);
             if (next != scrollOffset) {
@@ -262,7 +272,7 @@ public class NullEngineConfigScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return false;
     }
 
     private void applyPreset(int mode) {

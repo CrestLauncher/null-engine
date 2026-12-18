@@ -1,9 +1,9 @@
 package com.crestlauncher.nullengine.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
@@ -16,6 +16,7 @@ import org.lwjgl.opengl.GL33C;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.util.function.Consumer;
 
 /**
  * Holds a single GPU-resident {@link VertexBuffer} baked for one {@link RenderType}.
@@ -60,30 +61,29 @@ public final class CachedGeometry implements AutoCloseable {
     }
 
     /**
-     * Uploads a completed {@link BufferBuilder.RenderedBuffer} to a static GPU
-     * {@link VertexBuffer} and (when eligible) copies vertices into a
-     * GL-instancing VAO so identical entities draw in one GL call.
+     * Uploads baked vertices to a static GPU {@link VertexBuffer} and (when
+     * eligible) copies them into a GL-instancing VAO so identical entities
+     * draw in one GL call. Era-agnostic: callers pass the draw metrics plus
+     * an {@code uploader} performing the version-specific
+     * {@code VertexBuffer.upload(...)} on their finished buffer object.
      */
-    public static CachedGeometry upload(RenderType renderType, BufferBuilder.RenderedBuffer rendered) {
-        if (rendered == null || rendered.isEmpty()) {
-            if (rendered != null) {
-                rendered.release();
-            }
+    public static CachedGeometry upload(RenderType renderType, int vCount, VertexFormat format,
+                                        VertexFormat.Mode mode, ByteBuffer vertices,
+                                        Consumer<VertexBuffer> uploader) {
+        if (vCount <= 0 || vertices == null) {
             return null;
         }
-        BufferBuilder.DrawState drawState = rendered.drawState();
-        int vCount = drawState.vertexCount();
-        long bytes = (long) vCount * drawState.format().getVertexSize();
+        long bytes = (long) vCount * format.getVertexSize();
 
         int vao = 0;
         int vbo = 0;
         int triVertCount = 0;
 
         // If NEW_ENTITY + QUADS, expand quads to triangles once on bake for true glDrawArraysInstanced.
-        if (drawState.format() == DefaultVertexFormat.NEW_ENTITY
-                && drawState.mode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS
+        if (format == DefaultVertexFormat.NEW_ENTITY
+                && mode == VertexFormat.Mode.QUADS
                 && vCount >= 4 && (vCount % 4 == 0)) {
-            ByteBuffer src = rendered.vertexBuffer();
+            ByteBuffer src = vertices;
             if (src != null) {
                 ByteBuffer dup = src.duplicate();
                 int stride = 36;
@@ -129,7 +129,7 @@ public final class CachedGeometry implements AutoCloseable {
 
         VertexBuffer mcVbo = new VertexBuffer(VertexBuffer.Usage.STATIC);
         mcVbo.bind();
-        mcVbo.upload(rendered);
+        uploader.accept(mcVbo);
         VertexBuffer.unbind();
         return new CachedGeometry(renderType, mcVbo, bytes, vCount, vao, vbo, triVertCount);
     }
