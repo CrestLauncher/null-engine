@@ -36,12 +36,15 @@ public final class EntityCacheKey {
         }
     }
 
-    // shortcut: isShowArms() (<=1.21.1) renamed showArms() in 1.21.2+;
-    // reflective lookup so one source compiles on both eras.
-    private static final java.lang.reflect.Method SHOW_ARMS = lookupStandMethod();
+    // shortcut: isShowArms()/isNoBasePlate() (<=1.21.1) renamed/inverted
+    // (showArms()/showBasePlate(), 1.21.2+); reflective lookups so one
+    // source compiles on both eras.
+    private static final java.lang.reflect.Method SHOW_ARMS = lookupStandMethod("isShowArms", "showArms");
+    private static final java.lang.reflect.Method IS_NO_BASE_PLATE = lookupStandMethod("isNoBasePlate");
+    private static final java.lang.reflect.Method SHOW_BASE_PLATE = lookupStandMethod("showBasePlate");
 
-    private static java.lang.reflect.Method lookupStandMethod() {
-        for (String name : new String[]{"isShowArms", "showArms"}) {
+    private static java.lang.reflect.Method lookupStandMethod(String... names) {
+        for (String name : names) {
             try {
                 return ArmorStand.class.getMethod(name);
             } catch (NoSuchMethodException ignored) {
@@ -59,6 +62,20 @@ public final class EntityCacheKey {
         } catch (ReflectiveOperationException e) {
             return false;
         }
+    }
+
+    private static boolean noBasePlate(ArmorStand stand) {
+        try {
+            if (IS_NO_BASE_PLATE != null) {
+                return (Boolean) IS_NO_BASE_PLATE.invoke(stand);
+            }
+            if (SHOW_BASE_PLATE != null) {
+                return !(Boolean) SHOW_BASE_PLATE.invoke(stand);
+            }
+        } catch (ReflectiveOperationException e) {
+            // fall through to default
+        }
+        return false;
     }
 
     private Class<?> entityClass;
@@ -96,7 +113,7 @@ public final class EntityCacheKey {
     public EntityCacheKey setForArmorStand(ArmorStand stand, int packedLight) {
         int f = (stand.isSmall() ? 1 : 0)
                 | (showArms(stand) ? 2 : 0)
-                | (stand.isNoBasePlate() ? 4 : 0)
+                | (noBasePlate(stand) ? 4 : 0)
                 | (stand.isMarker() ? 8 : 0);
         int yawQ = Math.round(stand.getYRot() * 4.0f);
         int pose = 17;

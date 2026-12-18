@@ -127,7 +127,7 @@ public final class CachedGeometry implements AutoCloseable {
             }
         }
 
-        VertexBuffer mcVbo = new VertexBuffer(BufferUsage.STATIC);
+        VertexBuffer mcVbo = new VertexBuffer(BufferUsage.STATIC_WRITE);
         mcVbo.bind();
         uploader.accept(mcVbo);
         VertexBuffer.unbind();

@@ -80,21 +80,29 @@ jobs:
             loader: 0.16.14
             fabric_api: 0.128.2+1.21.5
             modmenu: 14.0.2
+            loom: 1.10.5
+            gradle: 8.12
           - mc: 1.21.6
             java: 21
             loader: 0.16.14
             fabric_api: 0.128.2+1.21.6
             modmenu: 15.0.2
+            loom: 1.11.8
+            gradle: 8.12
           - mc: 1.21.7
             java: 21
             loader: 0.16.14
             fabric_api: 0.129.0+1.21.7
             modmenu: 15.0.2
+            loom: 1.11.8
+            gradle: 8.12
           - mc: 1.21.8
             java: 21
             loader: 0.16.14
             fabric_api: 0.136.1+1.21.8
             modmenu: 15.0.2
+            loom: 1.12.7
+            gradle: 8.12
     steps:
       - uses: actions/checkout@v4
 
@@ -107,17 +115,19 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.8
+          gradle-version: ${{ matrix.gradle || '8.8' }}
 
       - name: Build and test
         run: |
           PROPS="-Pminecraft_version=${{ matrix.mc }} -Ploader_version=${{ matrix.loader }} -Pfabric_version=${{ matrix.fabric_api }} -Pmodmenu_version=${{ matrix.modmenu }} -Pjava_version=${{ matrix.java }}"
+          LOOM_PROP=""
+          if [ -n "${{ matrix.loom }}" ]; then LOOM_PROP="-DloomVersion=${{ matrix.loom }}"; fi
           if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew build test --no-daemon --stacktrace $PROPS
+            ./gradlew build test --no-daemon --stacktrace $PROPS $LOOM_PROP
           else
             echo "::warning::gradle/wrapper/gradle-wrapper.jar not committed yet; using setup-gradle 8.8"
-            gradle build test --no-daemon --stacktrace $PROPS
+            gradle build test --no-daemon --stacktrace $PROPS $LOOM_PROP
           fi
 
       - name: Rename jar for this MC version
