@@ -122,13 +122,17 @@ jobs:
           PROPS="-Pminecraft_version=${{ matrix.mc }} -Ploader_version=${{ matrix.loader }} -Pfabric_version=${{ matrix.fabric_api }} -Pmodmenu_version=${{ matrix.modmenu }} -Pjava_version=${{ matrix.java }}"
           LOOM_PROP=""
           if [ -n "${{ matrix.loom }}" ]; then LOOM_PROP="-DloomVersion=${{ matrix.loom }}"; fi
-          if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-            chmod +x gradlew
-            ./gradlew build test --no-daemon --stacktrace $PROPS $LOOM_PROP
-          else
-            echo "::warning::gradle/wrapper/gradle-wrapper.jar not committed yet; using setup-gradle 8.8"
-            gradle build test --no-daemon --stacktrace $PROPS $LOOM_PROP
-          fi
+          run_build() {
+            if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+              chmod +x gradlew
+              ./gradlew build test --no-daemon --stacktrace $PROPS $LOOM_PROP
+            else
+              echo "::warning::gradle/wrapper/gradle-wrapper.jar not committed yet; using setup-gradle"
+              gradle build test --no-daemon --stacktrace $PROPS $LOOM_PROP
+            fi
+          }
+          # Maven Central intermittently returns 429 under parallel matrix load; retry once.
+          run_build || { echo "::warning::build failed, retrying once (possible Maven Central 429)"; sleep 30; run_build; }
 
       - name: Rename jar for this MC version
         run: |

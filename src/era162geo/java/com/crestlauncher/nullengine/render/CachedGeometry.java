@@ -208,7 +208,7 @@ public final class CachedGeometry implements AutoCloseable {
         }
         renderType.setupRenderState();
         vertexBuffer.bind();
-        vertexBuffer.drawWithRenderType(renderType);
+        vertexBuffer.draw();
         VertexBuffer.unbind();
         renderType.clearRenderState();
     }
@@ -224,7 +224,7 @@ public final class CachedGeometry implements AutoCloseable {
 
     public void drawBoundInstance(Matrix4f modelView, Matrix4f projection) {
         if (!closed) {
-            vertexBuffer.drawWithRenderType(renderType);
+            vertexBuffer.draw();
         }
     }
 
