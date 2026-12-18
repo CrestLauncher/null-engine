@@ -34,9 +34,11 @@ if (isEra165) {
     sourceSets.main.java.srcDir 'src/era121rec/java'
     sourceSets.main.java.srcDir 'src/era162geo/java'
     sourceSets.main.java.srcDir 'src/era162/java'
+    sourceSets.main.java.srcDir 'src/eraCommon/java'
 } else {
     sourceSets.main.java.srcDir mcVersion.startsWith('1.21') ? 'src/era121rec/java' : 'src/era120rec/java'
     sourceSets.main.java.srcDir 'src/era120/java'
+    sourceSets.main.java.srcDir 'src/eraCommon/java'
 }
 
 repositories {

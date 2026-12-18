@@ -156,11 +156,38 @@ public final class EntityCacheKey {
         return this;
     }
 
+    // shortcut: Rotations.getX/Y/Z() (<=1.21.4) renamed x()/y()/z() in
+    // 1.21.5 (now a record); reflective lookup keeps one source for both.
+    private static final java.lang.reflect.Method ROT_X = lookupRotationMethod("getX", "x");
+    private static final java.lang.reflect.Method ROT_Y = lookupRotationMethod("getY", "y");
+    private static final java.lang.reflect.Method ROT_Z = lookupRotationMethod("getZ", "z");
+
+    private static java.lang.reflect.Method lookupRotationMethod(String... names) {
+        for (String name : names) {
+            try {
+                return Rotations.class.getMethod(name);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        return null;
+    }
+
     private static int mixRotation(int acc, Rotations r) {
-        acc = 31 * acc + Float.floatToRawIntBits(r.getX());
-        acc = 31 * acc + Float.floatToRawIntBits(r.getY());
-        acc = 31 * acc + Float.floatToRawIntBits(r.getZ());
+        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_X, r));
+        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_Y, r));
+        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_Z, r));
         return acc;
+    }
+
+    private static float rotationValue(java.lang.reflect.Method method, Rotations r) {
+        if (method == null) {
+            return 0.0f;
+        }
+        try {
+            return (Float) method.invoke(r);
+        } catch (ReflectiveOperationException e) {
+            return 0.0f;
+        }
     }
 
     private static int hashItemStack(ItemStack stack) {
