@@ -23,6 +23,19 @@ public final class EntityCacheKey {
             EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
     };
 
+    // shortcut: getTag() (<=1.20.4) vs getComponents() (1.20.5+) via reflection
+    // so one source compiles on both eras; upgrade to per-era sources if profiling shows cost.
+    private static final java.lang.reflect.Method STACK_TAG = lookupMethod("getTag");
+    private static final java.lang.reflect.Method STACK_COMPONENTS = lookupMethod("getComponents");
+
+    private static java.lang.reflect.Method lookupMethod(String name) {
+        try {
+            return ItemStack.class.getMethod(name);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
     private Class<?> entityClass;
     private int flags;
     private int packedLight;
@@ -115,10 +128,23 @@ public final class EntityCacheKey {
         int h = BuiltInRegistries.ITEM.getId(stack.getItem());
         h = 31 * h + stack.getDamageValue();
         h = 31 * h + (stack.hasFoil() ? 1 : 0);
-        if (stack.getTag() != null) {
-            h = 31 * h + stack.getTag().hashCode();
+        Object tagLike = invokeTag(stack);
+        if (tagLike != null) {
+            h = 31 * h + tagLike.hashCode();
         }
         return h;
+    }
+
+    private static Object invokeTag(ItemStack stack) {
+        java.lang.reflect.Method method = STACK_TAG != null ? STACK_TAG : STACK_COMPONENTS;
+        if (method == null) {
+            return null;
+        }
+        try {
+            return method.invoke(stack);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
     }
 
     @Override

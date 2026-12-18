@@ -42,7 +42,7 @@ public final class NullEngineClient implements ClientModInitializer {
         // Free all GPU vertex buffers and caches on resource-pack reload.
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(
                 new SimpleSynchronousResourceReloadListener() {
-                    private final ResourceLocation id = new ResourceLocation(MOD_ID, "cache_cleanup");
+                    private final ResourceLocation id = ResourceLocation.tryParse(MOD_ID + ":cache_cleanup");
 
                     @Override
                     public ResourceLocation getFabricId() {

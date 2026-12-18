@@ -16,15 +16,11 @@ loom {
     }
 }
 
-// shortcut: only the 1.21.x recording source differs (ByteBufferBuilder +
-// MeshData instead of BufferBuilder.begin/RenderedBuffer); 1.21.2+
-// (render-state era) needs its own source set when ported.
-if (project.minecraft_version.toString().startsWith('1.21')) {
-    sourceSets.main.java {
-        srcDir 'src/era121/java'
-        exclude 'com/crestlauncher/nullengine/render/RecordingMultiBufferSource.java'
-    }
-}
+// shortcut: recording source differs per buffer-API era (1.20.x:
+// BufferBuilder.begin/RenderedBuffer, 1.21.x: ByteBufferBuilder/MeshData),
+// selected by MC version; 1.21.2+ (render-state era) needs its own era dir.
+def recorderEra = project.minecraft_version.toString().startsWith('1.21') ? 'src/era121/java' : 'src/era120/java'
+sourceSets.main.java.srcDir recorderEra
 
 repositories {
     maven {
