@@ -60,6 +60,21 @@ jobs:
             loader: 0.16.14
             fabric_api: 0.116.19+1.21.1
             modmenu: 11.0.5
+          - mc: 1.21.2
+            java: 21
+            loader: 0.16.14
+            fabric_api: 0.106.1+1.21.2
+            modmenu: 12.0.1
+          - mc: 1.21.3
+            java: 21
+            loader: 0.16.14
+            fabric_api: 0.114.1+1.21.3
+            modmenu: 12.0.1
+          - mc: 1.21.4
+            java: 21
+            loader: 0.16.14
+            fabric_api: 0.119.4+1.21.4
+            modmenu: 13.0.4
     steps:
       - uses: actions/checkout@v4
 

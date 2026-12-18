@@ -16,11 +16,15 @@ loom {
     }
 }
 
-// shortcut: recording source differs per buffer-API era (1.20.x:
-// BufferBuilder.begin/RenderedBuffer, 1.21.x: ByteBufferBuilder/MeshData),
-// selected by MC version; 1.21.2+ (render-state era) needs its own era dir.
-def recorderEra = project.minecraft_version.toString().startsWith('1.21') ? 'src/era121/java' : 'src/era120/java'
-sourceSets.main.java.srcDir recorderEra
+// Per-era source dirs, selected by MC version (no excludes):
+// - recorder: era120rec (1.20.x BufferBuilder/RenderedBuffer) vs
+//   era121rec (1.21.x ByteBufferBuilder/MeshData)
+// - static bake + shadow mixin: era120 (<=1.21.1) vs era162 (1.21.2-1.21.4
+//   render-state); later eras add their own dir + entry above.
+def mcVersion = project.minecraft_version.toString()
+def isRenderStateEra = ['1.21.2', '1.21.3', '1.21.4'].contains(mcVersion)
+sourceSets.main.java.srcDir mcVersion.startsWith('1.21') ? 'src/era121rec/java' : 'src/era120rec/java'
+sourceSets.main.java.srcDir isRenderStateEra ? 'src/era162/java' : 'src/era120/java'
 
 repositories {
     maven {

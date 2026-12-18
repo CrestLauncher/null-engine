@@ -4,7 +4,6 @@ import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.CullMath;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
-import com.crestlauncher.nullengine.render.ShadowDedupCache;
 import com.crestlauncher.nullengine.render.StaticEntityRenderer;
 import com.crestlauncher.nullengine.stats.CullStats;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -15,7 +14,6 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -129,7 +127,8 @@ public abstract class EntityRenderDispatcherMixin {
         }
     }
 
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "render(Lnet/minecraft/world/entity/Entity;DDDFFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At("HEAD"), cancellable = true)
     private <E extends Entity> void nullengine$renderCachedEntity(E entity, double x, double y, double z,
                                                                   float yaw, float partialTick,
                                                                   PoseStack poseStack,
@@ -165,36 +164,6 @@ public abstract class EntityRenderDispatcherMixin {
                     ci.cancel();
                 }
             }
-        }
-    }
-
-    @Inject(method = "renderShadow", at = @At("HEAD"), cancellable = true)
-    private static void nullengine$shadow(PoseStack poseStack, MultiBufferSource bufferSource,
-                                          Entity entity, float opacity, float tickDelta,
-                                          LevelReader level, float radius, CallbackInfo ci) {
-        Config cfg = Config.get();
-        if (!cfg.enabled) {
-            return;
-        }
-        if (cfg.dedupShadows && ShadowDedupCache.isDuplicate(entity.getX(), entity.getY(), entity.getZ(), radius)) {
-            if (cfg.benchStats) {
-                CullStats.shadowCulled();
-            }
-            ci.cancel();
-            return;
-        }
-        if (cfg.maxShadowDistance <= 0.0) {
-            return;
-        }
-        Vec3 camPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        double dx = entity.getX() - camPos.x;
-        double dy = entity.getY() + entity.getBbHeight() * 0.5 - camPos.y;
-        double dz = entity.getZ() - camPos.z;
-        if (CullMath.exceedsDistanceSq(dx, dy, dz, cfg.maxShadowDistance)) {
-            if (cfg.benchStats) {
-                CullStats.shadowCulled();
-            }
-            ci.cancel();
         }
     }
 

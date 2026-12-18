@@ -6,6 +6,7 @@
   "refmap": "nullengine-refmap.json",
   "client": [
     "EntityRenderDispatcherMixin",
+    "EntityRenderDispatcherShadowMixin",
     "EntityRendererMixin",
     "LivingEntityRendererMixin",
     "ArmorStandRendererMixin",
