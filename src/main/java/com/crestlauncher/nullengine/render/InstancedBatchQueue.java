@@ -1,6 +1,7 @@
 package com.crestlauncher.nullengine.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL15C;
@@ -54,7 +55,9 @@ public final class InstancedBatchQueue {
         if (queuedCount == 0) {
             return;
         }
-        Matrix4f projection = RenderSystem.getProjectionMatrix();
+        // RenderSystem.getProjectionMatrix() removed in 1.21.6; GameRenderer
+        // variant exists on all eras (int fov widens to its float/double param).
+        Matrix4f projection = Minecraft.getInstance().gameRenderer.getProjectionMatrix(Minecraft.getInstance().options.fov().get());
         for (Map.Entry<CachedGeometry, MatrixList> entry : QUEUE.entrySet()) {
             CachedGeometry geom = entry.getKey();
             MatrixList list = entry.getValue();

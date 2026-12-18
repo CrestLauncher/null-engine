@@ -253,17 +253,38 @@ public class NullEngineConfigScreen extends Screen {
     }
 
     // shortcut: both signatures kept so this one source compiles against
-    // 1.20.1 (3-arg) and 1.20.2+ (4-arg); super.mouseScrolled forwarding is
-    // dropped, upgrade to per-era sources if focused-widget scroll is needed.
+    // 1.20.1 (3-arg) and 1.20.2+ (4-arg); super forwarding goes through a
+    // cached MethodHandle (findSpecial) for the era's arity, upgrade to
+    // per-era sources (direct super call) if invoking handles ever shows cost.
+    private static final java.lang.invoke.MethodHandle SUPER_SCROLL_3 = lookupSuperScroll(3);
+    private static final java.lang.invoke.MethodHandle SUPER_SCROLL_4 = lookupSuperScroll(4);
+
+    private static java.lang.invoke.MethodHandle lookupSuperScroll(int params) {
+        try {
+            java.lang.reflect.MethodType type = params == 3
+                    ? java.lang.reflect.MethodType.methodType(boolean.class, double.class, double.class, double.class)
+                    : java.lang.reflect.MethodType.methodType(boolean.class, double.class, double.class, double.class, double.class);
+            for (java.lang.reflect.Method m : Screen.class.getMethods()) {
+                if (m.getName().equals("mouseScrolled") && m.getParameterCount() == params) {
+                    return java.lang.invoke.MethodHandles.privateLookupIn(Screen.class, java.lang.invoke.MethodHandles.lookup())
+                            .findSpecial(Screen.class, "mouseScrolled", type, Screen.class);
+                }
+            }
+        } catch (Throwable ignored) {
+            // no super forwarding on this era
+        }
+        return null;
+    }
+
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        return handleScroll(delta);
+        return handleScroll(mouseX, mouseY, delta);
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        return handleScroll(scrollY);
+        return handleScroll(mouseX, mouseY, scrollY);
     }
 
-    private boolean handleScroll(double delta) {
+    private boolean handleScroll(double mouseX, double mouseY, double delta) {
         if (maxScroll > 0) {
             int next = clamp(scrollOffset - delta * 18.0, 0, maxScroll);
             if (next != scrollOffset) {
@@ -271,6 +292,22 @@ public class NullEngineConfigScreen extends Screen {
                 applyScrollPositions();
                 return true;
             }
+        }
+        return superMouseScrolled(mouseX, mouseY, delta);
+    }
+
+    private boolean superMouseScrolled(double mouseX, double mouseY, double delta) {
+        try {
+            if (SUPER_SCROLL_3 != null) {
+                boolean result = SUPER_SCROLL_3.bindTo(this).invokeExact(mouseX, mouseY, delta);
+                return result;
+            }
+            if (SUPER_SCROLL_4 != null) {
+                boolean result = SUPER_SCROLL_4.bindTo(this).invokeExact(mouseX, mouseY, 0.0, delta);
+                return result;
+            }
+        } catch (Throwable ignored) {
+            // fall through: no forwarding
         }
         return false;
     }

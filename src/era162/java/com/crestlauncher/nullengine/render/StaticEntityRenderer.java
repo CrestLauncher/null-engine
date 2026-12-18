@@ -182,7 +182,7 @@ public final class StaticEntityRenderer {
                 InstancedBatchQueue.enqueue(cached.get(i), modelView);
             }
         } else {
-            Matrix4f projection = RenderSystem.getProjectionMatrix();
+            Matrix4f projection = Minecraft.getInstance().gameRenderer.getProjectionMatrix(Minecraft.getInstance().options.fov().get());
             for (int i = 0; i < cached.size(); i++) {
                 cached.get(i).draw(modelView, projection);
             }
