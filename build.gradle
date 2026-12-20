@@ -83,6 +83,7 @@ if (isPre193) {
         // 1.20.0 - 1.21.1
         sourceSets.main.java.srcDir isRec121Era ? 'src/era121rec/java' : 'src/era120rec/java'
         sourceSets.main.java.srcDir 'src/era120/java'
+        sourceSets.main.java.srcDir 'src/eraVbUsage/java' // VertexBuffer(Usage) ctor, 1.20+
         sourceSets.main.java.srcDir 'src/eraBE120/java'
         sourceSets.main.java.srcDir 'src/eraShader/java'
         sourceSets.main.java.srcDir 'src/eraGui/java'
