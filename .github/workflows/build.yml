@@ -20,8 +20,8 @@ jobs:
       series: "1.17.x"
       matrix_json: |
         [
-          {"mc":"1.17","java":17,"loader":"0.12.12","fabric_api":"0.46.1+1.17","modmenu":"2.0.17","loom":"1.0.18","gradle":"7.6"},
-          {"mc":"1.17.1","java":17,"loader":"0.12.12","fabric_api":"0.46.1+1.17","modmenu":"2.0.17","loom":"1.0.18","gradle":"7.6"}
+          {"mc":"1.17","java":17,"target_java":16,"loader":"0.12.12","fabric_api":"0.46.1+1.17","modmenu":"2.0.17","loom":"1.0.18","gradle":"7.6"},
+          {"mc":"1.17.1","java":17,"target_java":16,"loader":"0.12.12","fabric_api":"0.46.1+1.17","modmenu":"2.0.17","loom":"1.0.18","gradle":"7.6"}
         ]
 
   series-1-18:

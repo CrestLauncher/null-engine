@@ -20,67 +20,73 @@ loom {
 // including future patches such as 26.x.y without hardcoding every patch):
 // - fov helper: eraFovField (1.16-1.18.x double field) vs
 //   eraFovOption (1.19.x-26.x OptionInstance)
-// - recorder: era120rec (<=1.20.6 BufferBuilder/RenderedBuffer) vs
-//   era121rec (1.21.x ByteBufferBuilder/MeshData)
-// - CachedGeometry/static/shadow/render: era120 (<=1.21.1 and old eras),
-//   era162geo+era162 (1.21.2-1.21.4), era165 stubs (1.21.5-1.21.8),
-//   eraSub (1.21.9+ / 26.x submit stubs)
-// - StaticBlockEntityRenderer: eraBE120 (<=1.21.4), era165/eraSub
-//   variants, eraOld (pre-1.20, no HangingSign)
-// - config screen: eraGui everywhere except pre-1.20 (eraOld stub)
+// - pre-1.19.3 (1.16.x-1.19.2): eraPre193 (zero JOML, zero HangingSign,
+//   zero RenderedBuffer; keeps all culling/LOD/shadow/nametag/particle optimizations)
+// - 1.19.3+: eraJoml (InstancedBatchQueue) + era-specific dirs:
+//   - eraOld (1.19.3-1.19.4, no HangingSign / pre-GuiGraphics)
+//   - era120 + eraBE120 + eraShader + eraGui (1.20.0-1.21.1)
+//   - era162 + era162geo + eraBE120 + eraShader + eraGui (1.21.2-1.21.4)
+//   - era165 + era162 + eraGui (1.21.5-1.21.8)
+//   - eraSub + eraGui (1.21.9+ / 26.x)
 def mcVersion = project.minecraft_version.toString()
 def parts = mcVersion.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
 def major = parts.size() > 0 ? parts[0] : 1
 def minor = parts.size() > 1 ? parts[1] : 20
 def patch = parts.size() > 2 ? parts[2] : 0
 
-// Semantic version helper: compares (major, minor, patch)
 def mcAtLeast = { int maj, int min, int pat = 0 ->
     if (major != maj) return major > maj
     if (minor != min) return minor > min
     return patch >= pat
 }
 
-def isOldEra = !mcAtLeast(1, 20, 0)                      // <= 1.19.4 (includes 1.17.x, 1.18.x, 1.19.x)
-def isFovFieldEra = !mcAtLeast(1, 19, 0)                 // <= 1.18.2 (Options.fov is double)
-def isRec121Era = mcAtLeast(1, 21, 0)                    // >= 1.21.0
+def isPre193 = !mcAtLeast(1, 19, 3)                                // 1.16.x - 1.19.2 (no org.joml.Matrix4f)
+def isOldEra = !mcAtLeast(1, 20, 0)                                // <= 1.19.4 (no HangingSign / GuiGraphics)
+def isFovFieldEra = !mcAtLeast(1, 19, 0)                           // <= 1.18.2 (Options.fov is double)
+def isRec121Era = mcAtLeast(1, 21, 0)                              // >= 1.21.0
 def isRenderStateEra = mcAtLeast(1, 21, 2) && !mcAtLeast(1, 21, 9) // 1.21.2 - 1.21.8
 def isEra165 = mcAtLeast(1, 21, 5) && !mcAtLeast(1, 21, 9)         // 1.21.5 - 1.21.8
-def isSubmitEra = mcAtLeast(1, 21, 9)                    // 1.21.9+, including all 26.x
+def isSubmitEra = mcAtLeast(1, 21, 9)                              // 1.21.9+, including all 26.x
 
 // FOV compatibility source set (1.17-1.18 vs 1.19-26.x)
 sourceSets.main.java.srcDir isFovFieldEra ? 'src/eraFovField/java' : 'src/eraFovOption/java'
 
-if (isSubmitEra) {
-    // Submit-node era (1.21.9+ / 26.x): self-contained stubs.
-    sourceSets.main.java.srcDir 'src/eraSub/java'
-    sourceSets.main.java.srcDir 'src/eraGui/java'
-} else if (isEra165) {
-    // VertexBuffer removed in 1.21.5: stub CachedGeometry + discarding recorder.
-    sourceSets.main.java.srcDir 'src/era165/java'
-    sourceSets.main.java.srcDir 'src/era162/java'
-    sourceSets.main.java.srcDir 'src/eraGui/java'
-} else if (isRenderStateEra) {
-    // 1.21.2 - 1.21.4
-    sourceSets.main.java.srcDir 'src/era121rec/java'
-    sourceSets.main.java.srcDir 'src/era162geo/java'
-    sourceSets.main.java.srcDir 'src/era162/java'
-    sourceSets.main.java.srcDir 'src/eraBE120/java'
-    sourceSets.main.java.srcDir 'src/eraShader/java'
-    sourceSets.main.java.srcDir 'src/eraGui/java'
-} else if (isOldEra) {
-    // 1.17.x - 1.19.4 (also 1.16.x)
-    sourceSets.main.java.srcDir 'src/era120rec/java'
-    sourceSets.main.java.srcDir 'src/era120/java'
-    sourceSets.main.java.srcDir 'src/eraShader/java'
-    sourceSets.main.java.srcDir 'src/eraOld/java'
+if (isPre193) {
+    // Self-contained pre-1.19.3 stubs (zero JOML, zero HangingSign, zero RenderedBuffer).
+    sourceSets.main.java.srcDir 'src/eraPre193/java'
 } else {
-    // 1.20.0 - 1.21.1
-    sourceSets.main.java.srcDir isRec121Era ? 'src/era121rec/java' : 'src/era120rec/java'
-    sourceSets.main.java.srcDir 'src/era120/java'
-    sourceSets.main.java.srcDir 'src/eraBE120/java'
-    sourceSets.main.java.srcDir 'src/eraShader/java'
-    sourceSets.main.java.srcDir 'src/eraGui/java'
+    sourceSets.main.java.srcDir 'src/eraJoml/java'
+    if (isSubmitEra) {
+        // Submit-node era (1.21.9+ / 26.x): self-contained stubs.
+        sourceSets.main.java.srcDir 'src/eraSub/java'
+        sourceSets.main.java.srcDir 'src/eraGui/java'
+    } else if (isEra165) {
+        // VertexBuffer removed in 1.21.5: stub CachedGeometry + discarding recorder.
+        sourceSets.main.java.srcDir 'src/era165/java'
+        sourceSets.main.java.srcDir 'src/era162/java'
+        sourceSets.main.java.srcDir 'src/eraGui/java'
+    } else if (isRenderStateEra) {
+        // 1.21.2 - 1.21.4
+        sourceSets.main.java.srcDir 'src/era121rec/java'
+        sourceSets.main.java.srcDir 'src/era162geo/java'
+        sourceSets.main.java.srcDir 'src/era162/java'
+        sourceSets.main.java.srcDir 'src/eraBE120/java'
+        sourceSets.main.java.srcDir 'src/eraShader/java'
+        sourceSets.main.java.srcDir 'src/eraGui/java'
+    } else if (isOldEra) {
+        // 1.19.3 - 1.19.4 (has JOML & RenderedBuffer, no HangingSign / GuiGraphics)
+        sourceSets.main.java.srcDir 'src/era120rec/java'
+        sourceSets.main.java.srcDir 'src/era120/java'
+        sourceSets.main.java.srcDir 'src/eraShader/java'
+        sourceSets.main.java.srcDir 'src/eraOld/java'
+    } else {
+        // 1.20.0 - 1.21.1
+        sourceSets.main.java.srcDir isRec121Era ? 'src/era121rec/java' : 'src/era120rec/java'
+        sourceSets.main.java.srcDir 'src/era120/java'
+        sourceSets.main.java.srcDir 'src/eraBE120/java'
+        sourceSets.main.java.srcDir 'src/eraShader/java'
+        sourceSets.main.java.srcDir 'src/eraGui/java'
+    }
 }
 
 repositories {

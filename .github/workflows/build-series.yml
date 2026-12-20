@@ -37,7 +37,7 @@ jobs:
 
       - name: Build and test
         run: |
-          PROPS="-Pminecraft_version=${{ matrix.mc }} -Ploader_version=${{ matrix.loader }} -Pfabric_version=${{ matrix.fabric_api }} -Pmodmenu_version=${{ matrix.modmenu }} -Pjava_version=${{ matrix.java }}"
+          PROPS="-Pminecraft_version=${{ matrix.mc }} -Ploader_version=${{ matrix.loader }} -Pfabric_version=${{ matrix.fabric_api }} -Pmodmenu_version=${{ matrix.modmenu }} -Pjava_version=${{ matrix.target_java || matrix.java }}"
           LOOM_PROP=""
           if [ -n "${{ matrix.loom }}" ]; then LOOM_PROP="-DloomVersion=${{ matrix.loom }}"; fi
           run_build() {
