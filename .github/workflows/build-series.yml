@@ -1,0 +1,91 @@
+name: build-series
+
+on:
+  workflow_call:
+    inputs:
+      series:
+        description: "Minecraft version series label (e.g. 1.17.x)"
+        required: true
+        type: string
+      matrix_json:
+        description: "JSON array of build matrix entries for this series"
+        required: true
+        type: string
+
+jobs:
+  build:
+    name: Build MC ${{ matrix.mc }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJson(inputs.matrix_json) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gradle || '8.8' }}
+
+      - name: Build and test
+        run: |
+          PROPS="-Pminecraft_version=${{ matrix.mc }} -Ploader_version=${{ matrix.loader }} -Pfabric_version=${{ matrix.fabric_api }} -Pmodmenu_version=${{ matrix.modmenu }} -Pjava_version=${{ matrix.java }}"
+          LOOM_PROP=""
+          if [ -n "${{ matrix.loom }}" ]; then LOOM_PROP="-DloomVersion=${{ matrix.loom }}"; fi
+          run_build() {
+            if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+              chmod +x gradlew
+              ./gradlew build test --no-daemon --stacktrace $PROPS $LOOM_PROP
+            else
+              echo "::warning::gradle/wrapper/gradle-wrapper.jar not committed yet; using setup-gradle"
+              gradle build test --no-daemon --stacktrace $PROPS $LOOM_PROP
+            fi
+          }
+          # Maven Central intermittently returns 429 under parallel matrix load; retry twice.
+          run_build || { echo "::warning::build failed, retrying (attempt 2, possible Maven Central 429)"; sleep 30; run_build || { echo "::warning::build failed, retrying (attempt 3)"; sleep 60; run_build; }; }
+
+      - name: Rename jar for this MC version
+        run: |
+          for j in build/libs/nullengine-*.jar; do
+            case "$j" in *-sources*) ;; *) mv "$j" "build/libs/nullengine-${{ matrix.mc }}.jar" ;; esac
+          done
+          ls -la build/libs/
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: jar-${{ inputs.series }}-${{ matrix.mc }}
+          path: build/libs/nullengine-${{ matrix.mc }}.jar
+
+  package:
+    name: Zip ${{ inputs.series }}.zip
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all ${{ inputs.series }} jars
+        uses: actions/download-artifact@v4
+        with:
+          pattern: jar-${{ inputs.series }}-*
+          merge-multiple: true
+          path: jars
+
+      - name: Create ${{ inputs.series }}.zip
+        run: |
+          ls -la jars/
+          mkdir -p out
+          (cd jars && zip -r "../out/${{ inputs.series }}.zip" *.jar)
+          ls -lh "out/${{ inputs.series }}.zip"
+
+      - name: Upload ${{ inputs.series }}.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.series }}-zip
+          path: out/${{ inputs.series }}.zip

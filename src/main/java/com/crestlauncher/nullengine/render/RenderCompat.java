@@ -22,8 +22,8 @@ public final class RenderCompat {
 
     static {
         FabricLoader loader = FabricLoader.getInstance();
-        IRIS_LOADED = loader.isModLoaded("iris");
-        SODIUM_LOADED = loader.isModLoaded("sodium");
+        IRIS_LOADED = loader.isModLoaded("iris") || loader.isModLoaded("oculus");
+        SODIUM_LOADED = loader.isModLoaded("sodium") || loader.isModLoaded("embeddium") || loader.isModLoaded("rubidium");
         ENTITY_CULLING_LOADED = loader.isModLoaded("entityculling");
 
         Object api = null;
@@ -81,8 +81,8 @@ public final class RenderCompat {
         }
     }
 
-    /** Returns {@code true} when custom GPU cached pipelines are safe to run. */
+    /** Returns {@code true} when custom GPU cached pipelines are safe to run (uses per-frame cached state). */
     public static boolean canUseCustomPipeline() {
-        return !isIrisShaderPackActive();
+        return FrameState.canUseCustomPipeline();
     }
 }

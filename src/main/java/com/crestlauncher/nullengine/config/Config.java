@@ -21,7 +21,7 @@ import java.nio.file.Path;
  */
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static Config instance = new Config();
+    private static volatile Config instance = new Config();
 
     /** Master switch for every NULL Engine optimization. */
     public boolean enabled = true;
@@ -38,14 +38,22 @@ public final class Config {
     public double maxNametagDistance = 0.0;
 
     /**
-     * Opt-in occlusion culling against opaque full blocks only ({@code isSolidRender};
-     * glass and fancy-mode leaves never occlude). Samples AABB center, corners, and
-     * horizontal edge midpoints, short-circuiting on first visible sample.
+     * Opt-in occlusion culling against opaque full blocks only ({@code canOcclude}
+     * plus {@code isCollisionShapeFullBlock}; glass and fancy-mode leaves never
+     * occlude). Samples AABB center, corners, and horizontal edge midpoints,
+     * short-circuiting on first visible sample.
      */
     public boolean occlusion = false;
 
     /** Number of game ticks to cache per-entity occlusion results (0 disables cache). */
     public int occlusionCacheTicks = 4;
+
+    /**
+     * Maximum uncached occlusion raycast tests performed per rendered frame.
+     * Prevents CPU frame spikes when turning rapidly in dense scenes.
+     * {@code <= 0} disables the per-frame cap.
+     */
+    public int maxOcclusionRaysPerFrame = 128;
 
     /** Automatically pause CPU occlusion raycasts when hit rate drops below 5% in open scenes. */
     public boolean adaptiveOcclusion = true;
@@ -140,13 +148,8 @@ public final class Config {
             if (Files.exists(path)) {
                 Config parsed = GSON.fromJson(Files.readString(path), Config.class);
                 if (parsed != null) {
+                    parsed.sanitize();
                     instance = parsed;
-                    if (instance.occlusionCacheTicks < 0) {
-                        instance.occlusionCacheTicks = 0;
-                    }
-                    if (instance.maxCacheMemoryMb < 4) {
-                        instance.maxCacheMemoryMb = 4;
-                    }
                 }
             }
             Files.createDirectories(path.getParent());
@@ -160,8 +163,32 @@ public final class Config {
         }
     }
 
+    private void sanitize() {
+        if (occlusionCacheTicks < 0) {
+            occlusionCacheTicks = 0;
+        }
+        if (maxOcclusionRaysPerFrame < 0) {
+            maxOcclusionRaysPerFrame = 0;
+        }
+        if (maxCacheMemoryMb < 4) {
+            maxCacheMemoryMb = 4;
+        }
+        maxEntityDistance = cleanNonNegative(maxEntityDistance);
+        maxNametagDistance = cleanNonNegative(maxNametagDistance);
+        maxShadowDistance = cleanNonNegative(maxShadowDistance);
+        maxBlockEntityDistance = cleanNonNegative(maxBlockEntityDistance);
+        maxParticleDistance = cleanNonNegative(maxParticleDistance);
+        entityAnimLodDistance = cleanNonNegative(entityAnimLodDistance);
+        subpixelThresholdPx = cleanNonNegative(subpixelThresholdPx);
+    }
+
+    private static double cleanNonNegative(double value) {
+        return (!Double.isFinite(value) || value < 0.0) ? 0.0 : value;
+    }
+
     /** Persist the current values to {@code config/nullengine.json}. */
     public void save() {
+        sanitize();
         Path path = FabricLoader.getInstance().getConfigDir().resolve("nullengine.json");
         try {
             Files.createDirectories(path.getParent());

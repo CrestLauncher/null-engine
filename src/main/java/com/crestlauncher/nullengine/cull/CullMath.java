@@ -42,6 +42,23 @@ public final class CullMath {
     }
 
     /**
+     * Squared-distance variant of {@link #isSubpixel} with a precomputed
+     * {@code scaleSq = (viewportPx / (2 * tan(fov / 2) * thresholdPx))^2}.
+     * Zero {@code sqrt}, zero {@code tan}, zero division on the hot path.
+     *
+     * @param worldSize object extent in world units
+     * @param distSq    squared distance from camera
+     * @param scaleSq   precomputed squared projection ratio ({@code > 0})
+     * @return {@code true} if projected size is strictly below threshold
+     */
+    public static boolean isSubpixelSq(double worldSize, double distSq, double scaleSq) {
+        if (!(distSq > 0.0D) || !(scaleSq > 0.0D) || !(worldSize >= 0.0D)) {
+            return false;
+        }
+        return worldSize * worldSize * scaleSq < distSq;
+    }
+
+    /**
      * Projects a world-space height to an approximate on-screen height in pixels.
      *
      * <p>Uses the small-angle pinhole relation

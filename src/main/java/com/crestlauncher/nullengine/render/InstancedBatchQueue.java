@@ -1,7 +1,6 @@
 package com.crestlauncher.nullengine.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL15C;
@@ -20,15 +19,19 @@ import java.util.Map;
  * and calls {@link CachedGeometry#drawInstanced} to render all identical
  * resting entities in <b>one {@code glDrawArraysInstanced} call</b>.
  *
- * <p>Automatically falls back to {@link CachedGeometry#drawBoundInstance} if
- * the geometry format isn't eligible for hardware instancing or the GL 3.3
- * instanced shader is unavailable.
+ * <p>Callers on pre-1.21.6 eras pass the live {@code RenderSystem.getProjectionMatrix()}
+ * so sprint, speed potion, spyglass, and underwater FOV modifiers stay accurate.
+ * Automatically falls back to {@link CachedGeometry#drawBoundInstance} if the
+ * geometry format isn't eligible for hardware instancing or the GL 3.3 shader
+ * is unavailable.
  */
 public final class InstancedBatchQueue {
     private static final int FLOATS_PER_MAT4 = 16;
     private static final Map<CachedGeometry, MatrixList> QUEUE = new IdentityHashMap<>(64);
     private static final Matrix4f SCRATCH_MAT = new Matrix4f();
+    private static final Matrix4f CACHED_PROJ = new Matrix4f();
 
+    private static boolean hasCachedProj;
     private static int queuedCount;
     private static int instanceVbo;
     private static FloatBuffer uploadBuf;
@@ -36,6 +39,7 @@ public final class InstancedBatchQueue {
     private InstancedBatchQueue() {
     }
 
+    /** Enqueues an instance using the last captured or fallback projection matrix. */
     public static void enqueue(CachedGeometry geometry, Matrix4f modelView) {
         MatrixList list = QUEUE.get(geometry);
         if (list == null) {
@@ -44,6 +48,24 @@ public final class InstancedBatchQueue {
         }
         list.add(modelView);
         queuedCount++;
+    }
+
+    /** Enqueues an instance and records the live projection matrix for this flush. */
+    public static void enqueue(CachedGeometry geometry, Matrix4f modelView, Matrix4f projection) {
+        if (projection != null) {
+            CACHED_PROJ.set(projection);
+            hasCachedProj = true;
+        }
+        enqueue(geometry, modelView);
+    }
+
+    /** Returns {@code true} if {@code geometry} has pending draws in the current frame. */
+    public static boolean isQueued(CachedGeometry geometry) {
+        if (queuedCount == 0 || geometry == null) {
+            return false;
+        }
+        MatrixList list = QUEUE.get(geometry);
+        return list != null && list.count > 0;
     }
 
     public static boolean isEmpty() {
@@ -55,7 +77,12 @@ public final class InstancedBatchQueue {
         if (queuedCount == 0) {
             return;
         }
-        Matrix4f projection = RenderSystem.getProjectionMatrix();
+        // Prefer the live projection matrix captured from RenderSystem.getProjectionMatrix()
+        // so sprint/spyglass/potion FOV modifiers are preserved; fall back cleanly on 1.21.6+.
+        Matrix4f projection = hasCachedProj
+                ? CACHED_PROJ
+                : Minecraft.getInstance().gameRenderer.getProjectionMatrix((int) Math.round(VersionCompat.getFovDegrees(Minecraft.getInstance())));
+
         for (Map.Entry<CachedGeometry, MatrixList> entry : QUEUE.entrySet()) {
             CachedGeometry geom = entry.getKey();
             MatrixList list = entry.getValue();
@@ -76,12 +103,11 @@ public final class InstancedBatchQueue {
             }
 
             if (!drewInstanced) {
-                // Fallback path: shared VBO bind + per-instance drawWithShader.
-                ShaderInstance shader = geom.beginInstancedBatch();
-                if (shader != null) {
+                // Fallback path: shared VBO bind + per-instance draw.
+                if (geom.beginInstancedBatch()) {
                     for (int i = 0; i < count; i++) {
                         SCRATCH_MAT.set(list.data, i * FLOATS_PER_MAT4);
-                        geom.drawBoundInstance(SCRATCH_MAT, projection, shader);
+                        geom.drawBoundInstance(SCRATCH_MAT, projection);
                     }
                     geom.endInstancedBatch();
                 }
@@ -89,6 +115,7 @@ public final class InstancedBatchQueue {
             list.clear();
         }
         queuedCount = 0;
+        hasCachedProj = false;
     }
 
     public static void clear() {
@@ -96,6 +123,7 @@ public final class InstancedBatchQueue {
             list.clear();
         }
         queuedCount = 0;
+        hasCachedProj = false;
     }
 
     public static void releaseGl() {

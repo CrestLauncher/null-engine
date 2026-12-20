@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.cull;
 
+import com.crestlauncher.nullengine.render.FrameState;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -11,10 +12,11 @@ import net.minecraft.world.phys.AABB;
  *
  * <p>Backed by fastutil's {@link Int2ObjectOpenHashMap} to eliminate boxed
  * {@code Integer} keys on every lookup. Pruning uses {@code fastIterator()}
- * for zero-allocation iteration.
+ * for zero-allocation iteration. Honors {@link FrameState#tryConsumeOcclusionRay()}
+ * so rapid camera turns never cause CPU frame spikes.
  */
 public final class OcclusionCache {
-    private static final double CAM_MOVE_SQ_THRESHOLD = 0.25 * 0.25;
+    private static final double CAM_MOVE_SQ_THRESHOLD = 0.5 * 0.5;
     private static final double ENTITY_MOVE_SQ_THRESHOLD = 0.15 * 0.15;
     private static final int MAX_ENTRIES = 16_384;
     private static final long PRUNE_INTERVAL_TICKS = 40L;
@@ -38,17 +40,21 @@ public final class OcclusionCache {
 
     /**
      * Checks occlusion using the cache when valid, otherwise runs
-     * {@link OcclusionRay#isBoxOccluded} and stores the result.
+     * {@link OcclusionRay#isBoxOccluded} (subject to the per-frame ray budget)
+     * and stores the result.
      */
     public static boolean isOccludedCached(Level level, int entityId, AABB box,
                                            double camX, double camY, double camZ,
                                            double entityX, double entityY, double entityZ,
                                            int cacheTicks) {
         if (level == null || cacheTicks <= 0) {
+            if (!FrameState.tryConsumeOcclusionRay()) {
+                return false;
+            }
             return OcclusionRay.isBoxOccluded(level, camX, camY, camZ, box);
         }
 
-        long nowTick = level.getGameTime();
+        long nowTick = FrameState.isValid() ? FrameState.gameTime() : level.getGameTime();
         if (level != lastLevel) {
             clear();
             lastLevel = level;
@@ -80,6 +86,11 @@ public final class OcclusionCache {
             if (dex * dex + dey * dey + dez * dez <= ENTITY_MOVE_SQ_THRESHOLD) {
                 return entry.occluded;
             }
+        }
+
+        // Enforce per-frame ray budget; fail open (visible) when exhausted.
+        if (!FrameState.tryConsumeOcclusionRay()) {
+            return false;
         }
 
         boolean occluded = OcclusionRay.isBoxOccluded(level, camX, camY, camZ, box);

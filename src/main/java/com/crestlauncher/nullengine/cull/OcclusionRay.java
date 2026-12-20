@@ -6,19 +6,24 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 /**
- * Allocation-free voxel traversal (Amanatides &amp; Woo DDA) used by the
- * opt-in occlusion cull. A block occludes only when it fully occludes light
- * in the game's own terms — {@code canOcclude()} plus {@code isSolidRender}
- * (Mojang 1.20.1 mapping) — so glass, slabs, fences and fancy-mode leaves
- * never hide anything.
+ * Allocation-free, zero-reflection voxel traversal (Amanatides &amp; Woo DDA)
+ * used by the opt-in occlusion cull.
  *
- * <p>Box occlusion tests the center, 8 inset corners, and 4 horizontal edge
- * midpoints of the entity's AABB, short-circuiting as soon as any ray is
- * unoccluded so partially visible entities are not falsely hidden.
+ * <p>A block occludes only when both {@code canOcclude()} and
+ * {@code isCollisionShapeFullBlock(level, pos)} are {@code true} — direct
+ * Mojang-mapped calls that Loom remaps cleanly for production Intermediary
+ * runtimes on every supported Minecraft era (zero reflection, zero boxing).
+ * Glass, slabs, fences, and fancy-mode leaves never occlude.
+ *
+ * <p>Box occlusion tests the center, unique corners, and horizontal edge
+ * midpoints of the entity's inset AABB, short-circuiting as soon as any ray is
+ * unoccluded and skipping redundant duplicate rays when thin/flat boxes
+ * collapse along an axis.
  */
 public final class OcclusionRay {
     private static final int MAX_STEPS = 2048;
     private static final double CORNER_INSET = 0.02;
+    private static final double END_EPSILON = 1.0e-6;
 
     /** Shared mutable block position (render-thread only, avoids per-ray allocation). */
     private static final BlockPos.MutableBlockPos SCRATCH_POS = new BlockPos.MutableBlockPos();
@@ -48,14 +53,18 @@ public final class OcclusionRay {
         double maxY = box.maxY - CORNER_INSET;
         double maxZ = box.maxZ - CORNER_INSET;
 
+        boolean flatX = minX >= maxX;
+        boolean flatY = minY >= maxY;
+        boolean flatZ = minZ >= maxZ;
+
         // Guard against degenerate/tiny boxes where inset flips bounds.
-        if (minX > maxX) {
+        if (flatX) {
             minX = maxX = (box.minX + box.maxX) * 0.5;
         }
-        if (minY > maxY) {
+        if (flatY) {
             minY = maxY = (box.minY + box.maxY) * 0.5;
         }
-        if (minZ > maxZ) {
+        if (flatZ) {
             minZ = maxZ = (box.minZ + box.maxZ) * 0.5;
         }
 
@@ -67,22 +76,35 @@ public final class OcclusionRay {
         if (!segmentOccluded(level, camX, camY, camZ, midX, midY, midZ)) {
             return false;
         }
+        if (flatX && flatY && flatZ) {
+            return true;
+        }
 
-        // 2) Eight corners of the inset bounding box.
+        // 2) Unique inset corners (skips redundant rays for flat/thin entities like item frames).
         if (!segmentOccluded(level, camX, camY, camZ, minX, minY, minZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, minX, minY, maxZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, minX, maxY, minZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, minX, maxY, maxZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, maxX, minY, minZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, maxX, minY, maxZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, maxX, maxY, minZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, maxX, maxY, maxZ)) return false;
+        if (!flatZ && !segmentOccluded(level, camX, camY, camZ, minX, minY, maxZ)) return false;
+        if (!flatY) {
+            if (!segmentOccluded(level, camX, camY, camZ, minX, maxY, minZ)) return false;
+            if (!flatZ && !segmentOccluded(level, camX, camY, camZ, minX, maxY, maxZ)) return false;
+        }
+        if (!flatX) {
+            if (!segmentOccluded(level, camX, camY, camZ, maxX, minY, minZ)) return false;
+            if (!flatZ && !segmentOccluded(level, camX, camY, camZ, maxX, minY, maxZ)) return false;
+            if (!flatY) {
+                if (!segmentOccluded(level, camX, camY, camZ, maxX, maxY, minZ)) return false;
+                if (!flatZ && !segmentOccluded(level, camX, camY, camZ, maxX, maxY, maxZ)) return false;
+            }
+        }
 
         // 3) Four horizontal edge midpoints (catches narrow vertical slits).
-        if (!segmentOccluded(level, camX, camY, camZ, minX, midY, midZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, maxX, midY, midZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, midX, midY, minZ)) return false;
-        if (!segmentOccluded(level, camX, camY, camZ, midX, midY, maxZ)) return false;
+        if (!flatX) {
+            if (!segmentOccluded(level, camX, camY, camZ, minX, midY, midZ)) return false;
+            if (!segmentOccluded(level, camX, camY, camZ, maxX, midY, midZ)) return false;
+        }
+        if (!flatZ) {
+            if (!segmentOccluded(level, camX, camY, camZ, midX, midY, minZ)) return false;
+            if (!segmentOccluded(level, camX, camY, camZ, midX, midY, maxZ)) return false;
+        }
 
         return true;
     }
@@ -144,7 +166,7 @@ public final class OcclusionRay {
                 t = tMaxZ;
                 tMaxZ += tDeltaZ;
             }
-            if (t >= 1.0) {
+            if (t >= 1.0 - END_EPSILON) {
                 return false;
             }
             SCRATCH_POS.set(x, y, z);
@@ -155,8 +177,12 @@ public final class OcclusionRay {
         return false;
     }
 
+    /**
+     * Direct, zero-reflection occlusion test remapped cleanly by Loom in both
+     * dev and production Intermediary runtimes across all supported MC eras.
+     */
     private static boolean isOccluder(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.canOcclude() && state.isSolidRender(level, pos);
+        return state.canOcclude() && state.isCollisionShapeFullBlock(level, pos);
     }
 }

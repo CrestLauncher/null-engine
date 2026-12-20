@@ -1,7 +1,7 @@
 package com.crestlauncher.nullengine.mixin;
 
 import com.crestlauncher.nullengine.config.Config;
-import com.crestlauncher.nullengine.cull.CullMath;
+import com.crestlauncher.nullengine.render.FrameState;
 import com.crestlauncher.nullengine.render.StaticBlockEntityRenderer;
 import com.crestlauncher.nullengine.stats.CullStats;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -48,12 +48,27 @@ public abstract class BlockEntityRenderDispatcherMixin {
 
         // 1) Opt-in distance cull (beacons exempt).
         if (cfg.maxBlockEntityDistance > 0.0 && !(blockEntity instanceof BeaconBlockEntity)) {
-            Vec3 camPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            double camX;
+            double camY;
+            double camZ;
+            double limitSq;
+            if (FrameState.isValid()) {
+                camX = FrameState.camX();
+                camY = FrameState.camY();
+                camZ = FrameState.camZ();
+                limitSq = FrameState.maxBlockEntityDistSq();
+            } else {
+                Vec3 camPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+                camX = camPos.x;
+                camY = camPos.y;
+                camZ = camPos.z;
+                limitSq = cfg.maxBlockEntityDistance * cfg.maxBlockEntityDistance;
+            }
             BlockPos pos = blockEntity.getBlockPos();
-            double dx = pos.getX() + 0.5 - camPos.x;
-            double dy = pos.getY() + 0.5 - camPos.y;
-            double dz = pos.getZ() + 0.5 - camPos.z;
-            if (CullMath.exceedsDistanceSq(dx, dy, dz, cfg.maxBlockEntityDistance)) {
+            double dx = pos.getX() + 0.5 - camX;
+            double dy = pos.getY() + 0.5 - camY;
+            double dz = pos.getZ() + 0.5 - camZ;
+            if (limitSq > 0.0 && dx * dx + dy * dy + dz * dz > limitSq) {
                 if (cfg.benchStats) {
                     CullStats.blockEntityCulled();
                 }

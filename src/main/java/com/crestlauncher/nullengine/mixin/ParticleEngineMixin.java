@@ -1,7 +1,7 @@
 package com.crestlauncher.nullengine.mixin;
 
 import com.crestlauncher.nullengine.config.Config;
-import com.crestlauncher.nullengine.cull.CullMath;
+import com.crestlauncher.nullengine.render.FrameState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
@@ -16,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Optional zero-allocation particle distance gate.
  *
  * <p>Skips spawning particles beyond {@link Config#maxParticleDistance}
- * (default {@code 0} = vanilla lossless). Strictly client-side visual culling.
+ * (default {@code 0} = vanilla lossless). Uses {@link FrameState} cached
+ * camera coordinates when available to avoid per-particle lookups.
  */
 @Mixin(ParticleEngine.class)
 public abstract class ParticleEngineMixin {
@@ -30,12 +31,33 @@ public abstract class ParticleEngineMixin {
         if (!cfg.enabled || cfg.maxParticleDistance <= 0.0) {
             return;
         }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
+        double camX;
+        double camY;
+        double camZ;
+        double limitSq;
+        if (FrameState.isValid()) {
+            camX = FrameState.camX();
+            camY = FrameState.camY();
+            camZ = FrameState.camZ();
+            limitSq = FrameState.maxParticleDistSq();
+        } else {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
+                return;
+            }
+            Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+            camX = cam.x;
+            camY = cam.y;
+            camZ = cam.z;
+            limitSq = cfg.maxParticleDistance * cfg.maxParticleDistance;
+        }
+        if (limitSq <= 0.0) {
             return;
         }
-        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
-        if (CullMath.exceedsDistanceSq(x - cam.x, y - cam.y, z - cam.z, cfg.maxParticleDistance)) {
+        double dx = x - camX;
+        double dy = y - camY;
+        double dz = z - camZ;
+        if (dx * dx + dy * dy + dz * dz > limitSq) {
             cir.setReturnValue(null);
         }
     }

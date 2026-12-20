@@ -16,10 +16,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ArmorStandRenderer.class)
 public class ArmorStandRendererMixin {
 
+    // Dual handlers (require = 0): exactly one signature exists per era
+    // (1-arg <= 1.21.1, 2-arg with distance >= 1.21.2).
     @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/decoration/ArmorStand;)Z",
-            at = @At("HEAD"), cancellable = true)
+            at = @At("HEAD"), cancellable = true, require = 0)
     private void nullengine$armorStandNametagDistance(ArmorStand entity,
                                                       CallbackInfoReturnable<Boolean> cir) {
+        if (NametagCullHelper.shouldHideNametag(entity)) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/decoration/ArmorStand;D)Z",
+            at = @At("HEAD"), cancellable = true, require = 0)
+    private void nullengine$armorStandNametagDistance2(ArmorStand entity, double distance,
+                                                       CallbackInfoReturnable<Boolean> cir) {
         if (NametagCullHelper.shouldHideNametag(entity)) {
             cir.setReturnValue(false);
         }

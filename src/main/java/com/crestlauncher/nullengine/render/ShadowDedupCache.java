@@ -32,6 +32,12 @@ public final class ShadowDedupCache {
         }
     }
 
+    /** Fully resets the table (call on world disconnect / reload). */
+    public static void clear() {
+        Arrays.fill(STAMPS, 0);
+        generation = 1;
+    }
+
     /**
      * Checks whether a shadow at the given position and radius has already been
      * drawn this frame.

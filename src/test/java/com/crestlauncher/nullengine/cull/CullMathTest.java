@@ -100,6 +100,38 @@ class CullMathTest {
         assertFalse(CullMath.isSubpixel(2.0D, -5.0D, 1000.0D, Math.PI / 2.0D, 1.0D));
     }
 
+    // --- isSubpixelSq ------------------------------------------------------
+
+    @Test
+    @DisplayName("isSubpixelSq matches isSubpixel without sqrt or tan")
+    void subpixelSqMatchesReference() {
+        double fov = Math.toRadians(70.0D);
+        double viewport = 1080.0D;
+        double threshold = 0.5D;
+        double k = viewport / (2.0D * Math.tan(fov * 0.5D));
+        double scaleSq = (k / threshold) * (k / threshold);
+
+        double[] sizes = {0.2D, 0.5D, 1.0D, 1.8D};
+        double[] dists = {16.0D, 64.0D, 256.0D, 800.0D, 2000.0D};
+        for (double size : sizes) {
+            for (double dist : dists) {
+                assertEquals(
+                        CullMath.isSubpixel(size, dist, viewport, fov, threshold),
+                        CullMath.isSubpixelSq(size, dist * dist, scaleSq));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("isSubpixelSq fails open on degenerate inputs")
+    void subpixelSqGuardsBadInput() {
+        assertFalse(CullMath.isSubpixelSq(1.0D, 0.0D, 100.0D));
+        assertFalse(CullMath.isSubpixelSq(1.0D, -10.0D, 100.0D));
+        assertFalse(CullMath.isSubpixelSq(1.0D, 100.0D, 0.0D));
+        assertFalse(CullMath.isSubpixelSq(1.0D, 100.0D, Double.NaN));
+        assertFalse(CullMath.isSubpixelSq(-1.0D, 100.0D, 100.0D));
+    }
+
     // --- segmentIntersectsBox ---------------------------------------------
 
     @Test

@@ -8,42 +8,109 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+  # Ascending sequential pipeline:
+  # 1.17.x -> 1.18.x -> 1.19.x -> 1.20.x -> 1.21.x -> 26.x
+  # Each series only starts if the previous series matrix passes, and zips all
+  # jars for that series into <series>.zip (1.17.x.zip, 1.18.x.zip, ...).
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+  series-1-17:
+    name: 1.17.x
+    uses: ./.github/workflows/build-series.yml
+    with:
+      series: "1.17.x"
+      matrix_json: |
+        [
+          {"mc":"1.17","java":16,"loader":"0.12.12","fabric_api":"0.46.1+1.17","modmenu":"2.0.17","loom":"1.0.18","gradle":"7.6"},
+          {"mc":"1.17.1","java":16,"loader":"0.12.12","fabric_api":"0.46.1+1.17","modmenu":"2.0.17","loom":"1.0.18","gradle":"7.6"}
+        ]
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.8
+  series-1-18:
+    name: 1.18.x
+    needs: [series-1-17]
+    uses: ./.github/workflows/build-series.yml
+    with:
+      series: "1.18.x"
+      matrix_json: |
+        [
+          {"mc":"1.18","java":17,"loader":"0.14.25","fabric_api":"0.46.6+1.18","modmenu":"3.0.1","loom":"1.1.14","gradle":"7.6"},
+          {"mc":"1.18.1","java":17,"loader":"0.14.25","fabric_api":"0.46.6+1.18","modmenu":"3.0.1","loom":"1.1.14","gradle":"7.6"},
+          {"mc":"1.18.2","java":17,"loader":"0.14.25","fabric_api":"0.77.0+1.18.2","modmenu":"3.2.5","loom":"1.1.14","gradle":"7.6"}
+        ]
 
-      - name: Build and test
-        run: |
-          if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-            chmod +x gradlew
-            ./gradlew build test --no-daemon --stacktrace
-          else
-            echo "::warning::gradle/wrapper/gradle-wrapper.jar not committed yet; using setup-gradle 8.8"
-            gradle build test --no-daemon --stacktrace
-          fi
+  series-1-19:
+    name: 1.19.x
+    needs: [series-1-18]
+    uses: ./.github/workflows/build-series.yml
+    with:
+      series: "1.19.x"
+      matrix_json: |
+        [
+          {"mc":"1.19","java":17,"loader":"0.14.25","fabric_api":"0.58.0+1.19","modmenu":"4.0.4","loom":"1.3.10","gradle":"7.6"},
+          {"mc":"1.19.1","java":17,"loader":"0.14.25","fabric_api":"0.58.5+1.19.1","modmenu":"4.0.5","loom":"1.3.10","gradle":"7.6"},
+          {"mc":"1.19.2","java":17,"loader":"0.14.25","fabric_api":"0.77.0+1.19.2","modmenu":"4.1.2","loom":"1.3.10","gradle":"7.6"},
+          {"mc":"1.19.3","java":17,"loader":"0.14.25","fabric_api":"0.76.1+1.19.3","modmenu":"5.1.0","loom":"1.3.10","gradle":"7.6"},
+          {"mc":"1.19.4","java":17,"loader":"0.14.25","fabric_api":"0.87.2+1.19.4","modmenu":"6.3.1","loom":"1.3.10","gradle":"7.6"}
+        ]
 
-      - name: Upload jar
-        uses: actions/upload-artifact@v4
-        with:
-          name: nullengine
-          path: build/libs/*.jar
+  series-1-20:
+    name: 1.20.x
+    needs: [series-1-19]
+    uses: ./.github/workflows/build-series.yml
+    with:
+      series: "1.20.x"
+      matrix_json: |
+        [
+          {"mc":"1.20","java":17,"loader":"0.16.14","fabric_api":"0.83.0+1.20","modmenu":"7.0.1"},
+          {"mc":"1.20.1","java":17,"loader":"0.16.14","fabric_api":"0.92.2+1.20.1","modmenu":"7.2.2"},
+          {"mc":"1.20.2","java":17,"loader":"0.16.14","fabric_api":"0.91.6+1.20.2","modmenu":"8.0.1"},
+          {"mc":"1.20.3","java":17,"loader":"0.16.14","fabric_api":"0.91.1+1.20.3","modmenu":"9.0.0"},
+          {"mc":"1.20.4","java":17,"loader":"0.16.14","fabric_api":"0.97.3+1.20.4","modmenu":"9.0.0"},
+          {"mc":"1.20.5","java":21,"loader":"0.16.14","fabric_api":"0.97.8+1.20.5","modmenu":"10.0.0"},
+          {"mc":"1.20.6","java":21,"loader":"0.16.14","fabric_api":"0.100.8+1.20.6","modmenu":"10.0.0"}
+        ]
+
+  series-1-21:
+    name: 1.21.x
+    needs: [series-1-20]
+    uses: ./.github/workflows/build-series.yml
+    with:
+      series: "1.21.x"
+      matrix_json: |
+        [
+          {"mc":"1.21","java":21,"loader":"0.16.14","fabric_api":"0.102.0+1.21","modmenu":"11.0.5"},
+          {"mc":"1.21.1","java":21,"loader":"0.16.14","fabric_api":"0.116.19+1.21.1","modmenu":"11.0.5"},
+          {"mc":"1.21.2","java":21,"loader":"0.16.14","fabric_api":"0.106.1+1.21.2","modmenu":"12.0.1"},
+          {"mc":"1.21.3","java":21,"loader":"0.16.14","fabric_api":"0.114.1+1.21.3","modmenu":"12.0.1"},
+          {"mc":"1.21.4","java":21,"loader":"0.16.14","fabric_api":"0.119.4+1.21.4","modmenu":"13.0.4"},
+          {"mc":"1.21.5","java":21,"loader":"0.16.14","fabric_api":"0.128.2+1.21.5","modmenu":"14.0.2","loom":"1.10.5","gradle":"8.12"},
+          {"mc":"1.21.6","java":21,"loader":"0.16.14","fabric_api":"0.128.2+1.21.6","modmenu":"15.0.2","loom":"1.11.8","gradle":"8.14"},
+          {"mc":"1.21.7","java":21,"loader":"0.16.14","fabric_api":"0.129.0+1.21.7","modmenu":"15.0.2","loom":"1.11.8","gradle":"8.14"},
+          {"mc":"1.21.8","java":21,"loader":"0.16.14","fabric_api":"0.136.1+1.21.8","modmenu":"15.0.2","loom":"1.12.7","gradle":"8.14"},
+          {"mc":"1.21.9","java":21,"loader":"0.16.14","fabric_api":"0.134.1+1.21.9","modmenu":"16.0.1","loom":"1.13.6","gradle":"8.14"},
+          {"mc":"1.21.10","java":21,"loader":"0.16.14","fabric_api":"0.138.4+1.21.10","modmenu":"16.0.1","loom":"1.14.10","gradle":"8.14"},
+          {"mc":"1.21.11","java":21,"loader":"0.16.14","fabric_api":"0.141.7+1.21.11","modmenu":"17.0.1","loom":"1.14.10","gradle":"8.14"}
+        ]
+
+  series-26:
+    name: 26.x
+    needs: [series-1-21]
+    uses: ./.github/workflows/build-series.yml
+    with:
+      series: "26.x"
+      matrix_json: |
+        [
+          {"mc":"26.1","java":25,"loader":"0.16.14","fabric_api":"0.145.1+26.1","modmenu":"18.0.2","loom":"1.15.5","gradle":"8.14"},
+          {"mc":"26.1.1","java":25,"loader":"0.16.14","fabric_api":"0.145.4+26.1.1","modmenu":"18.0.2","loom":"1.15.5","gradle":"8.14"},
+          {"mc":"26.1.2","java":25,"loader":"0.16.14","fabric_api":"0.155.5+26.1.2","modmenu":"18.0.2","loom":"1.16.3","gradle":"8.14"},
+          {"mc":"26.2","java":25,"loader":"0.16.14","fabric_api":"0.161.2+26.2","modmenu":"20.0.5","loom":"1.17.21","gradle":"8.14"},
+          {"mc":"26.3","java":25,"loader":"0.16.14","fabric_api":"0.169.4+26.3","modmenu":"21.0.3","loom":"1.18.4","gradle":"8.14"},
+          {"mc":"26.4.1","java":25,"loader":"0.16.14","fabric_api":"0.169.5+26.4.1","modmenu":"21.0.3","loom":"1.19.7","gradle":"8.14"}
+        ]
 
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build]
+    needs: [series-26]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -52,17 +119,21 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: nullengine
+          pattern: "*-zip"
+          merge-multiple: true
           path: dist
+
+      - name: Verify zipped series bundles
+        run: ls -lh dist/*.zip
 
       - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.jar --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.jar \
+            gh release create "$GITHUB_REF_NAME" dist/*.zip \
               --repo "$GITHUB_REPOSITORY" \
               --title "$GITHUB_REF_NAME" \
               --notes-file CHANGELOG.md

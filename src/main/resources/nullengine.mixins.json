@@ -2,10 +2,12 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.crestlauncher.nullengine.mixin",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "${mixin_compat}",
   "refmap": "nullengine-refmap.json",
   "client": [
     "EntityRenderDispatcherMixin",
+    "EntityRenderDispatcherShadowMixin",
+    "EntityRenderDispatcherRenderMixin",
     "EntityRendererMixin",
     "LivingEntityRendererMixin",
     "ArmorStandRendererMixin",

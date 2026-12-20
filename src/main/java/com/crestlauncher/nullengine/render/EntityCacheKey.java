@@ -2,7 +2,6 @@ package com.crestlauncher.nullengine.render;
 
 import net.minecraft.core.Direction;
 import net.minecraft.core.Rotations;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
@@ -22,6 +21,61 @@ public final class EntityCacheKey {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
             EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
     };
+
+    // shortcut: getTag() (<=1.20.4) vs getComponents() (1.20.5+) via reflection
+    // so one source compiles on both eras; upgrade to per-era sources if profiling shows cost.
+    private static final java.lang.reflect.Method STACK_TAG = lookupMethod("getTag");
+    private static final java.lang.reflect.Method STACK_COMPONENTS = lookupMethod("getComponents");
+
+    private static java.lang.reflect.Method lookupMethod(String name) {
+        try {
+            return ItemStack.class.getMethod(name);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    // shortcut: isShowArms()/isNoBasePlate() (<=1.21.1) renamed/inverted
+    // (showArms()/showBasePlate(), 1.21.2+); reflective lookups so one
+    // source compiles on both eras.
+    private static final java.lang.reflect.Method SHOW_ARMS = lookupStandMethod("isShowArms", "showArms");
+    private static final java.lang.reflect.Method IS_NO_BASE_PLATE = lookupStandMethod("isNoBasePlate");
+    private static final java.lang.reflect.Method SHOW_BASE_PLATE = lookupStandMethod("showBasePlate");
+
+    private static java.lang.reflect.Method lookupStandMethod(String... names) {
+        for (String name : names) {
+            try {
+                return ArmorStand.class.getMethod(name);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean showArms(ArmorStand stand) {
+        if (SHOW_ARMS == null) {
+            return false;
+        }
+        try {
+            return (Boolean) SHOW_ARMS.invoke(stand);
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
+    }
+
+    private static boolean noBasePlate(ArmorStand stand) {
+        try {
+            if (IS_NO_BASE_PLATE != null) {
+                return (Boolean) IS_NO_BASE_PLATE.invoke(stand);
+            }
+            if (SHOW_BASE_PLATE != null) {
+                return !(Boolean) SHOW_BASE_PLATE.invoke(stand);
+            }
+        } catch (ReflectiveOperationException e) {
+            // fall through to default
+        }
+        return false;
+    }
 
     private Class<?> entityClass;
     private int flags;
@@ -57,8 +111,8 @@ public final class EntityCacheKey {
 
     public EntityCacheKey setForArmorStand(ArmorStand stand, int packedLight) {
         int f = (stand.isSmall() ? 1 : 0)
-                | (stand.isShowArms() ? 2 : 0)
-                | (stand.isNoBasePlate() ? 4 : 0)
+                | (showArms(stand) ? 2 : 0)
+                | (noBasePlate(stand) ? 4 : 0)
                 | (stand.isMarker() ? 8 : 0);
         int yawQ = Math.round(stand.getYRot() * 4.0f);
         int pose = 17;
@@ -101,24 +155,67 @@ public final class EntityCacheKey {
         return this;
     }
 
+    // shortcut: Rotations.getX/Y/Z() (<=1.21.4) renamed x()/y()/z() in
+    // 1.21.5 (now a record); reflective lookup keeps one source for both.
+    private static final java.lang.reflect.Method ROT_X = lookupRotationMethod("getX", "x");
+    private static final java.lang.reflect.Method ROT_Y = lookupRotationMethod("getY", "y");
+    private static final java.lang.reflect.Method ROT_Z = lookupRotationMethod("getZ", "z");
+
+    private static java.lang.reflect.Method lookupRotationMethod(String... names) {
+        for (String name : names) {
+            try {
+                return Rotations.class.getMethod(name);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        return null;
+    }
+
     private static int mixRotation(int acc, Rotations r) {
-        acc = 31 * acc + Float.floatToRawIntBits(r.getX());
-        acc = 31 * acc + Float.floatToRawIntBits(r.getY());
-        acc = 31 * acc + Float.floatToRawIntBits(r.getZ());
+        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_X, r));
+        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_Y, r));
+        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_Z, r));
         return acc;
+    }
+
+    private static float rotationValue(java.lang.reflect.Method method, Rotations r) {
+        if (method == null) {
+            return 0.0f;
+        }
+        try {
+            return (Float) method.invoke(r);
+        } catch (ReflectiveOperationException e) {
+            return 0.0f;
+        }
     }
 
     private static int hashItemStack(ItemStack stack) {
         if (stack.isEmpty()) {
             return 0;
         }
-        int h = BuiltInRegistries.ITEM.getId(stack.getItem());
+        // Identity hash instead of registry id: BuiltInRegistries only
+        // exists on 1.19.3+ (cache is in-memory only, cross-restart
+        // stability not required; item singletons keep identity stable per run).
+        int h = System.identityHashCode(stack.getItem());
         h = 31 * h + stack.getDamageValue();
         h = 31 * h + (stack.hasFoil() ? 1 : 0);
-        if (stack.getTag() != null) {
-            h = 31 * h + stack.getTag().hashCode();
+        Object tagLike = invokeTag(stack);
+        if (tagLike != null) {
+            h = 31 * h + tagLike.hashCode();
         }
         return h;
+    }
+
+    private static Object invokeTag(ItemStack stack) {
+        java.lang.reflect.Method method = STACK_TAG != null ? STACK_TAG : STACK_COMPONENTS;
+        if (method == null) {
+            return null;
+        }
+        try {
+            return method.invoke(stack);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
     }
 
     @Override

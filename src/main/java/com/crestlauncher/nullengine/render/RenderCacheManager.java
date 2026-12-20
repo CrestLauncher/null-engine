@@ -22,8 +22,11 @@ import java.util.Map;
  *       (chests and signs including their text).</li>
  * </ul>
  *
- * <p>Every GPU buffer is closed on eviction, world change, disconnect, and
- * resource reload so VRAM cannot leak.
+ * <p>Skips evicting entries that still have pending draws in
+ * {@link InstancedBatchQueue} during the active frame so entities never
+ * vanish for a frame when the cache is at its memory cap. Every GPU buffer is
+ * closed on eviction, world change, disconnect, and resource reload so VRAM
+ * cannot leak.
  */
 public final class RenderCacheManager {
     private static final long BYTES_PER_MIB = 1024L * 1024L;
@@ -115,24 +118,49 @@ public final class RenderCacheManager {
         Config cfg = Config.get();
         long budget = Math.max(4L, cfg.maxCacheMemoryMb) * BYTES_PER_MIB;
         while (totalMemoryBytes > budget && (!ENTITY_CACHE.isEmpty() || !BLOCK_ENTITY_CACHE.isEmpty())) {
-            // Evict from whichever pool is larger first.
+            boolean evictedAny = false;
             if (ENTITY_CACHE.size() >= BLOCK_ENTITY_CACHE.size() && !ENTITY_CACHE.isEmpty()) {
-                Iterator<Map.Entry<EntityCacheKey, Entry>> it = ENTITY_CACHE.entrySet().iterator();
-                Entry evicted = it.next().getValue();
-                it.remove();
-                totalMemoryBytes -= evicted.bytes;
-                closeAll(evicted.geometries);
+                evictedAny = evictOneUnqueued(ENTITY_CACHE, cfg);
+                if (!evictedAny && !BLOCK_ENTITY_CACHE.isEmpty()) {
+                    evictedAny = evictOneUnqueued(BLOCK_ENTITY_CACHE, cfg);
+                }
             } else if (!BLOCK_ENTITY_CACHE.isEmpty()) {
-                Iterator<Map.Entry<BlockEntityCacheKey, Entry>> it = BLOCK_ENTITY_CACHE.entrySet().iterator();
-                Entry evicted = it.next().getValue();
-                it.remove();
-                totalMemoryBytes -= evicted.bytes;
-                closeAll(evicted.geometries);
+                evictedAny = evictOneUnqueued(BLOCK_ENTITY_CACHE, cfg);
+                if (!evictedAny && !ENTITY_CACHE.isEmpty()) {
+                    evictedAny = evictOneUnqueued(ENTITY_CACHE, cfg);
+                }
             }
-            if (cfg.benchStats) {
-                CullStats.cacheEvictions();
+            if (!evictedAny) {
+                // Every cached entry is currently queued in this frame; defer until next insert.
+                break;
             }
         }
+    }
+
+    private static <K> boolean evictOneUnqueued(LinkedHashMap<K, Entry> map, Config cfg) {
+        Iterator<Map.Entry<K, Entry>> it = map.entrySet().iterator();
+        while (it.hasNext()) {
+            Entry candidate = it.next().getValue();
+            if (!isAnyQueued(candidate.geometries)) {
+                it.remove();
+                totalMemoryBytes -= candidate.bytes;
+                closeAll(candidate.geometries);
+                if (cfg.benchStats) {
+                    CullStats.cacheEvictions();
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAnyQueued(List<CachedGeometry> geometries) {
+        for (int i = 0; i < geometries.size(); i++) {
+            if (InstancedBatchQueue.isQueued(geometries.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static long sumBytes(List<CachedGeometry> geometries) {
