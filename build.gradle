@@ -89,6 +89,40 @@ if (isPre193) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Era overrides.
+// Era dirs (src/era*/) hold version-specific replacements for classes that also
+// exist in src/main (the 1.20.1 baseline). Gradle merges all srcDirs, so without
+// this the same class is compiled twice ("duplicate class") and the 1.20.1 copy
+// is compiled against the wrong Minecraft (GuiGraphics, JOML, RenderedBuffer...).
+// Rule: a src/main file is dropped when any active era dir provides the same path.
+// ---------------------------------------------------------------------------
+def mainJavaDir = file('src/main/java').toPath()
+def overriddenPaths = new HashSet<String>()
+sourceSets.main.java.srcDirs.each { dir ->
+    if (dir.toPath() != mainJavaDir && dir.exists()) {
+        fileTree(dir).include('**/*.java').visit { d ->
+            if (!d.isDirectory()) overriddenPaths.add(d.relativePath.pathString)
+        }
+    }
+}
+// Main-only files that need APIs newer than the target (no era replacement exists):
+// the config screen uses GuiGraphics/Tooltip (1.20+); on <1.20 the ModMenu stub
+// returns no screen, so nothing references it.
+if (isOldEra) {
+    overriddenPaths.add('com/crestlauncher/nullengine/config/NullEngineConfigScreen.java')
+}
+// RecordingMultiBufferSource uses BufferBuilder.RenderedBuffer (1.19.3+) and is only
+// used by the real StaticEntity/StaticBlockEntity renderers, which are stubs pre-1.19.3.
+if (isPre193) {
+    overriddenPaths.add('com/crestlauncher/nullengine/render/RecordingMultiBufferSource.java')
+}
+def dropOverriddenMain = { FileTreeElement e ->
+    e.file.toPath().startsWith(mainJavaDir) && overriddenPaths.contains(e.relativePath.pathString)
+}
+tasks.withType(JavaCompile).configureEach { exclude(dropOverriddenMain) }
+tasks.matching { it.name == 'sourcesJar' }.configureEach { exclude(dropOverriddenMain) }
+
 repositories {
     maven {
         name = 'Fabric'
