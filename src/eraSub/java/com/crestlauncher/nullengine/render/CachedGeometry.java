@@ -1,37 +1,22 @@
 package com.crestlauncher.nullengine.render;
 
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 
-import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
-import java.util.function.Consumer;
 
 /**
- * 1.21.5+ stub: {@code VertexBuffer} was removed in the GpuBuffer rewrite,
- * so GPU geometry caching is disabled on this era (opt-in feature, default
- * off; the culling gates are unaffected). {@link #upload} always returns
- * null and callers fall back to vanilla rendering.
+ * Submit-era (1.21.9+ / 26.x) stub: GPU geometry caching is disabled here
+ * (opt-in feature, default off; the culling gates are unaffected).
+ *
+ * <p>Intentionally free of {@code RenderType} and {@code VertexFormat}: the
+ * {@code RenderType} package moved between Minecraft versions, and nothing on
+ * this era creates or reads one.
  *
  * <p>shortcut: upgrade path is reimplementing upload/draw on
  * GpuBuffer/RenderPipeline when the cached pipeline is ported.
  */
 public final class CachedGeometry implements AutoCloseable {
-    private final RenderType renderType;
-
-    private CachedGeometry(RenderType renderType) {
-        this.renderType = renderType;
-    }
-
-    public static CachedGeometry upload(RenderType renderType, int vCount, VertexFormat format,
-                                        VertexFormat.Mode mode, ByteBuffer vertices,
-                                        Consumer<?> uploader) {
-        return null;
-    }
-
-    public RenderType renderType() {
-        return renderType;
+    private CachedGeometry() {
     }
 
     public long memoryBytes() {

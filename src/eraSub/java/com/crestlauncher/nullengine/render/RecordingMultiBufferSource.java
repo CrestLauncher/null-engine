@@ -1,25 +1,17 @@
 package com.crestlauncher.nullengine.render;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderType;
-
 import java.util.List;
 
 /**
- * Submit-era recording stub: GPU caching is disabled on 1.21.9+/26.x
- * (see eraSub {@link CachedGeometry}), geometry is never recorded
- * (bakes are skipped by the eraSub static renderers), and callers
- * always fall back to vanilla submission.
+ * Submit-era (1.21.9+ / 26.x) placeholder. GPU geometry caching is disabled on
+ * this era, so nothing is ever recorded and callers always fall back to vanilla.
+ *
+ * <p>Deliberately a plain class: it does not implement {@code SubmitNodeCollector}
+ * (a large interface that changes between 1.21.9 and 26.x) and imports no
+ * Minecraft types, so it compiles on every submit-era version.
  */
-public final class RecordingMultiBufferSource implements SubmitNodeCollector {
+public final class RecordingMultiBufferSource {
     private boolean aborted;
-
-    @Override
-    public OrderedSubmitNodeCollector order(int order) {
-        return new OrderedRecorder();
-    }
 
     public boolean isAborted() {
         return aborted;
@@ -31,12 +23,5 @@ public final class RecordingMultiBufferSource implements SubmitNodeCollector {
 
     public List<CachedGeometry> bakeAndUpload() {
         return List.of();
-    }
-
-    private static final class OrderedRecorder implements OrderedSubmitNodeCollector {
-        @Override
-        public void submitCustomGeometry(PoseStack poseStack, RenderType renderType,
-                                         SubmitNodeCollector.CustomGeometryRenderer renderer) {
-        }
     }
 }

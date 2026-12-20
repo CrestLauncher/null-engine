@@ -55,7 +55,10 @@ if (isPre193) {
     // Self-contained pre-1.19.3 stubs (zero JOML, zero HangingSign, zero RenderedBuffer).
     sourceSets.main.java.srcDir 'src/eraPre193/java'
 } else {
-    sourceSets.main.java.srcDir 'src/eraJoml/java'
+    if (!isSubmitEra) {
+        // Shared JOML InstancedBatchQueue; the submit era ships its own stub in eraSub.
+        sourceSets.main.java.srcDir 'src/eraJoml/java'
+    }
     if (isSubmitEra) {
         // Submit-node era (1.21.9+ / 26.x): self-contained stubs.
         sourceSets.main.java.srcDir 'src/eraSub/java'
