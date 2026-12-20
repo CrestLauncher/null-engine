@@ -45,11 +45,11 @@ jobs:
       series: "1.19.x"
       matrix_json: |
         [
-          {"mc":"1.19","java":17,"loader":"0.14.25","fabric_api":"0.58.0+1.19","modmenu":"4.0.4","loom":"1.3.10","gradle":"7.6"},
-          {"mc":"1.19.1","java":17,"loader":"0.14.25","fabric_api":"0.58.5+1.19.1","modmenu":"4.0.5","loom":"1.3.10","gradle":"7.6"},
-          {"mc":"1.19.2","java":17,"loader":"0.14.25","fabric_api":"0.77.0+1.19.2","modmenu":"4.1.2","loom":"1.3.10","gradle":"7.6"},
-          {"mc":"1.19.3","java":17,"loader":"0.14.25","fabric_api":"0.76.1+1.19.3","modmenu":"5.1.0","loom":"1.3.10","gradle":"7.6"},
-          {"mc":"1.19.4","java":17,"loader":"0.14.25","fabric_api":"0.87.2+1.19.4","modmenu":"6.3.1","loom":"1.3.10","gradle":"7.6"}
+          {"mc":"1.19","java":17,"loader":"0.14.25","fabric_api":"0.58.0+1.19","modmenu":"4.0.4","loom":"1.3.10","gradle":"8.5"},
+          {"mc":"1.19.1","java":17,"loader":"0.14.25","fabric_api":"0.58.5+1.19.1","modmenu":"4.0.5","loom":"1.3.10","gradle":"8.5"},
+          {"mc":"1.19.2","java":17,"loader":"0.14.25","fabric_api":"0.77.0+1.19.2","modmenu":"4.1.2","loom":"1.3.10","gradle":"8.5"},
+          {"mc":"1.19.3","java":17,"loader":"0.14.25","fabric_api":"0.76.1+1.19.3","modmenu":"5.1.0","loom":"1.3.10","gradle":"8.5"},
+          {"mc":"1.19.4","java":17,"loader":"0.14.25","fabric_api":"0.87.2+1.19.4","modmenu":"6.3.1","loom":"1.3.10","gradle":"8.5"}
         ]
 
   series-1-20:
