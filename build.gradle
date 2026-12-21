@@ -1,7 +1,14 @@
 plugins {
-    id 'fabric-loom' // version from settings.gradle resolutionStrategy (-DloomVersion)
+    // Version comes from settings.gradle resolutionStrategy (-DloomVersion). Both Loom plugin
+    // ids live in the same artifact, so the real one is applied below once the MC version is known.
+    id 'fabric-loom' apply false
     id 'maven-publish'
 }
+
+// Minecraft 26.1+ ships unobfuscated: there are no Mojang mappings to download, Loom must not
+// remap, and mod dependencies use the plain implementation/compileOnly configurations.
+def isUnobfuscated = (project.minecraft_version.toString().tokenize('.')[0].toInteger() >= 26)
+apply plugin: isUnobfuscated ? 'net.fabricmc.fabric-loom' : 'fabric-loom'
 
 version = project.mod_version
 group = project.maven_group
@@ -10,9 +17,11 @@ base {
     archivesName = project.archives_base_name
 }
 
-loom {
-    mixin {
-        defaultRefmapName = 'nullengine-refmap.json'
+if (!isUnobfuscated) {
+    loom {
+        mixin {
+            defaultRefmapName = 'nullengine-refmap.json'
+        }
     }
 }
 
@@ -145,14 +154,16 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    if (!isUnobfuscated) {
+        mappings loom.officialMojangMappings()
+    }
+    add(isUnobfuscated ? 'implementation' : 'modImplementation', "net.fabricmc:fabric-loader:${project.loader_version}")
+    add(isUnobfuscated ? 'implementation' : 'modImplementation', "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}")
 
     // Optional: ModMenu adds the in-game "Config" button. Compile-only, so the
     // mod still loads (with no settings UI) when ModMenu isn't installed.
-    modCompileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
-    modLocalRuntime "com.terraformersmc:modmenu:${project.modmenu_version}"
+    add(isUnobfuscated ? 'compileOnly' : 'modCompileOnly', "com.terraformersmc:modmenu:${project.modmenu_version}")
+    add(isUnobfuscated ? 'runtimeOnly' : 'modLocalRuntime', "com.terraformersmc:modmenu:${project.modmenu_version}")
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -177,6 +188,10 @@ processResources {
     }
     filesMatching('nullengine.mixins.json') {
         expand 'mixin_compat': mixinCompat
+        if (isUnobfuscated) {
+            // No remapping on 26.1+, so there is no refmap to reference.
+            filter { String line -> line.contains('"refmap"') ? null : line }
+        }
     }
 }
 
