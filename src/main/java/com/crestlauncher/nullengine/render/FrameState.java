@@ -50,7 +50,7 @@ public final class FrameState {
         if (mc.gameRenderer != null) {
             Camera cam = mc.gameRenderer.getMainCamera();
             if (cam != null) {
-                Vec3 pos = cam.getPosition();
+                Vec3 pos = CameraCompat.position(cam);
                 camX = pos.x;
                 camY = pos.y;
                 camZ = pos.z;

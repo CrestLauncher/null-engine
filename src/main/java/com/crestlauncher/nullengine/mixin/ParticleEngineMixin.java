@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.mixin;
 
+import com.crestlauncher.nullengine.render.CameraCompat;
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.render.FrameState;
 import net.minecraft.client.Minecraft;
@@ -45,7 +46,7 @@ public abstract class ParticleEngineMixin {
             if (mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
                 return;
             }
-            Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+            Vec3 cam = CameraCompat.position(mc.gameRenderer.getMainCamera());
             camX = cam.x;
             camY = cam.y;
             camZ = cam.z;

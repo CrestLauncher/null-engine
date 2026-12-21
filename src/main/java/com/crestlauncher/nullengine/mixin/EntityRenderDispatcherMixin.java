@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.mixin;
 
+import com.crestlauncher.nullengine.render.CameraCompat;
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.CullMath;
@@ -112,7 +113,7 @@ public abstract class EntityRenderDispatcherMixin {
                     ocCamY = FrameState.camY();
                     ocCamZ = FrameState.camZ();
                 } else {
-                    Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+                    Vec3 camPos = CameraCompat.position(mc.gameRenderer.getMainCamera());
                     ocCamX = camPos.x;
                     ocCamY = camPos.y;
                     ocCamZ = camPos.z;
