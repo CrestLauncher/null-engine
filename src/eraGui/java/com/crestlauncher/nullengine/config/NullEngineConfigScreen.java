@@ -2,7 +2,6 @@ package com.crestlauncher.nullengine.config;
 
 import com.crestlauncher.nullengine.NullEngineClient;
 import com.crestlauncher.nullengine.render.RenderCompat;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -21,7 +20,7 @@ import java.util.List;
  * per-feature toggles, and plain-English tooltips.
  * Strictly client-side rendering settings; never modifies or deletes world data.
  */
-public class NullEngineConfigScreen extends Screen {
+public class NullEngineConfigScreen extends ConfigScreenBase {
     private static final int MAX_ENTITY_DISTANCE = 256;
     private static final int MAX_NAMETAG_DISTANCE = 128;
     private static final int MAX_SHADOW_DISTANCE = 128;
@@ -418,7 +417,7 @@ public class NullEngineConfigScreen extends Screen {
             NullEngineClient.clearAllCaches();
         }
         if (this.minecraft != null) {
-            this.minecraft.setScreen(parent);
+            showScreen(parent);
         }
     }
 
@@ -455,19 +454,16 @@ public class NullEngineConfigScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFF);
-        String subtitle = maxScroll > 0
+    protected String subtitle() {
+        return maxScroll > 0
                 ? "Nothing Unnecessary Loaded, Lazily (scroll for more)"
                 : "Nothing Unnecessary Loaded, Lazily";
-        graphics.drawCenteredString(this.font, Component.literal(subtitle), this.width / 2, 20, 0x808080);
     }
 
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(parent);
+            showScreen(parent);
         }
     }
 

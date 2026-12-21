@@ -61,6 +61,13 @@ def isNames121 = mcAtLeast(1, 21, 11)                              // 1.21.11+: 
 // Name-change compat (CameraCompat, CacheCleanupListener): one copy per naming scheme.
 sourceSets.main.java.srcDir isNames121 ? 'src/eraNames121/java' : 'src/eraNames/java'
 
+// Config screen: eraGui holds the screen itself; the base class differs on 26.1+
+// (GuiGraphics -> GuiGraphicsExtractor, render -> extractRenderState).
+def addGuiDirs = {
+    sourceSets.main.java.srcDir 'src/eraGui/java'
+    sourceSets.main.java.srcDir isUnobfuscated ? 'src/eraGuiBase26/java' : 'src/eraGuiBase/java'
+}
+
 // FOV compatibility source set (1.17-1.18 vs 1.19-26.x)
 sourceSets.main.java.srcDir isFovFieldEra ? 'src/eraFovField/java' : 'src/eraFovOption/java'
 
@@ -75,12 +82,12 @@ if (isPre193) {
     if (isSubmitEra) {
         // Submit-node era (1.21.9+ / 26.x): self-contained stubs.
         sourceSets.main.java.srcDir 'src/eraSub/java'
-        sourceSets.main.java.srcDir 'src/eraGui/java'
+        addGuiDirs()
     } else if (isEra165) {
         // VertexBuffer removed in 1.21.5: stub CachedGeometry + discarding recorder.
         sourceSets.main.java.srcDir 'src/era165/java'
         sourceSets.main.java.srcDir 'src/era162/java'
-        sourceSets.main.java.srcDir 'src/eraGui/java'
+        addGuiDirs()
     } else if (isRenderStateEra) {
         // 1.21.2 - 1.21.4
         sourceSets.main.java.srcDir 'src/era121rec/java'
@@ -88,7 +95,7 @@ if (isPre193) {
         sourceSets.main.java.srcDir 'src/era162/java'
         sourceSets.main.java.srcDir 'src/eraBE120/java'
         sourceSets.main.java.srcDir 'src/eraShader/java'
-        sourceSets.main.java.srcDir 'src/eraGui/java'
+        addGuiDirs()
     } else if (isOldEra) {
         // 1.19.3 - 1.19.4 (has JOML & RenderedBuffer, no HangingSign / GuiGraphics)
         sourceSets.main.java.srcDir 'src/era120rec/java'
@@ -102,7 +109,7 @@ if (isPre193) {
         sourceSets.main.java.srcDir 'src/eraVbUsage/java' // VertexBuffer(Usage) ctor, 1.20+
         sourceSets.main.java.srcDir 'src/eraBE120/java'
         sourceSets.main.java.srcDir 'src/eraShader/java'
-        sourceSets.main.java.srcDir 'src/eraGui/java'
+        addGuiDirs()
     }
 }
 

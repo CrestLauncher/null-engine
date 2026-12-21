@@ -1,0 +1,32 @@
+package com.crestlauncher.nullengine.config;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Version-specific screen plumbing for Minecraft 26.1+: {@code GuiGraphics} became
+ * {@code GuiGraphicsExtractor} and {@code Screen.render} became {@code extractRenderState}.
+ */
+public abstract class ConfigScreenBase extends Screen {
+    protected ConfigScreenBase(Component title) {
+        super(title);
+    }
+
+    /** Second header line drawn under the title. */
+    protected abstract String subtitle();
+
+    /** Switches to another screen (single place to adapt if Mojang renames setScreen). */
+    protected final void showScreen(Screen next) {
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(next);
+        }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        graphics.centeredText(this.font, this.title, this.width / 2, 10, 0xFFFFFFFF);
+        graphics.centeredText(this.font, Component.literal(subtitle()), this.width / 2, 20, 0xFF808080);
+    }
+}
