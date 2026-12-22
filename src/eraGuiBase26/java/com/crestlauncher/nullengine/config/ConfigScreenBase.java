@@ -2,6 +2,7 @@ package com.crestlauncher.nullengine.config;
 
 import com.crestlauncher.nullengine.render.GameCompat;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -22,6 +23,11 @@ public abstract class ConfigScreenBase extends Screen {
         if (this.minecraft != null) {
             GameCompat.setScreen(this.minecraft, next);
         }
+    }
+
+    /** {@code AbstractWidget.visible} is a public field before 26.4 and protected from 26.4. */
+    protected final void setWidgetVisible(AbstractWidget widget, boolean visible) {
+        widget.visible = visible;
     }
 
     @Override

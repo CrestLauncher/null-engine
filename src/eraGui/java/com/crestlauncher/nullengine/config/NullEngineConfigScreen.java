@@ -253,7 +253,7 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
             AbstractWidget w = scrollableWidgets.get(i);
             int targetY = scrollableBaseY.get(i) - scrollOffset;
             w.setY(targetY);
-            w.visible = targetY >= TOP_PADDING - 2 && (targetY + w.getHeight()) <= maxVisibleBottom + 2;
+            setWidgetVisible(w, targetY >= TOP_PADDING - 2 && (targetY + w.getHeight()) <= maxVisibleBottom + 2);
         }
     }
 

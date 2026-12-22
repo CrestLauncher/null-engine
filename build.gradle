@@ -67,7 +67,8 @@ sourceSets.main.java.srcDir mcAtLeast(26, 2, 0) ? 'src/eraGame262/java' : 'src/e
 // (GuiGraphics -> GuiGraphicsExtractor, render -> extractRenderState).
 def addGuiDirs = {
     sourceSets.main.java.srcDir 'src/eraGui/java'
-    sourceSets.main.java.srcDir isUnobfuscated ? 'src/eraGuiBase26/java' : 'src/eraGuiBase/java'
+    sourceSets.main.java.srcDir mcAtLeast(26, 4, 0) ? 'src/eraGuiBase264/java'
+            : isUnobfuscated ? 'src/eraGuiBase26/java' : 'src/eraGuiBase/java'
 }
 
 // FOV compatibility source set (1.17-1.18 vs 1.19-26.x)
