@@ -48,7 +48,7 @@ public final class FrameState {
         Config cfg = Config.get();
 
         if (mc.gameRenderer != null) {
-            Camera cam = mc.gameRenderer.getMainCamera();
+            Camera cam = GameCompat.mainCamera(mc);
             if (cam != null) {
                 Vec3 pos = CameraCompat.position(cam);
                 camX = pos.x;

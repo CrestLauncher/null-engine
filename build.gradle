@@ -60,6 +60,8 @@ def isNames121 = mcAtLeast(1, 21, 11)                              // 1.21.11+: 
 
 // Name-change compat (CameraCompat, CacheCleanupListener): one copy per naming scheme.
 sourceSets.main.java.srcDir isNames121 ? 'src/eraNames121/java' : 'src/eraNames/java'
+// 26.2 moved screens to Gui and renamed GameRenderer.getMainCamera() (GameCompat).
+sourceSets.main.java.srcDir mcAtLeast(26, 2, 0) ? 'src/eraGame262/java' : 'src/eraGame/java'
 
 // Config screen: eraGui holds the screen itself; the base class differs on 26.1+
 // (GuiGraphics -> GuiGraphicsExtractor, render -> extractRenderState).

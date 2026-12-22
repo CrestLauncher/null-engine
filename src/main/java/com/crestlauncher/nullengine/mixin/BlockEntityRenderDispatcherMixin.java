@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.mixin;
 
+import com.crestlauncher.nullengine.render.GameCompat;
 import com.crestlauncher.nullengine.render.CameraCompat;
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.render.FrameState;
@@ -59,7 +60,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
                 camZ = FrameState.camZ();
                 limitSq = FrameState.maxBlockEntityDistSq();
             } else {
-                Vec3 camPos = CameraCompat.position(Minecraft.getInstance().gameRenderer.getMainCamera());
+                Vec3 camPos = CameraCompat.position(GameCompat.mainCamera(Minecraft.getInstance()));
                 camX = camPos.x;
                 camY = camPos.y;
                 camZ = camPos.z;

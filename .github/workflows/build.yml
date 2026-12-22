@@ -1,20 +1,34 @@
 name: build
 
+# Manual only: Actions -> build -> "Run workflow", then pick a series.
+# To publish a release, pick a v* tag as the ref and run with "all".
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
+    inputs:
+      series:
+        description: "Minecraft series to build"
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - 1.17.x
+          - 1.18.x
+          - 1.19.x
+          - 1.20.x
+          - 1.21.x
+          - 26.x
 
 jobs:
   # Ascending sequential pipeline:
   # 1.17.x -> 1.18.x -> 1.19.x -> 1.20.x -> 1.21.x -> 26.x
-  # Each series only starts if the previous series matrix passes, and zips all
+  # With "all", each series only starts if the previous one passes. Picking one
+  # series runs just that one. Every series zips all
   # jars for that series into <series>.zip (1.17.x.zip, 1.18.x.zip, ...).
 
   series-1-17:
     name: 1.17.x
+    if: ${{ !failure() && !cancelled() && (inputs.series == 'all' || inputs.series == '1.17.x') }}
     uses: ./.github/workflows/build-series.yml
     with:
       series: "1.17.x"
@@ -26,6 +40,7 @@ jobs:
 
   series-1-18:
     name: 1.18.x
+    if: ${{ !failure() && !cancelled() && (inputs.series == 'all' || inputs.series == '1.18.x') }}
     needs: [series-1-17]
     uses: ./.github/workflows/build-series.yml
     with:
@@ -39,6 +54,7 @@ jobs:
 
   series-1-19:
     name: 1.19.x
+    if: ${{ !failure() && !cancelled() && (inputs.series == 'all' || inputs.series == '1.19.x') }}
     needs: [series-1-18]
     uses: ./.github/workflows/build-series.yml
     with:
@@ -54,6 +70,7 @@ jobs:
 
   series-1-20:
     name: 1.20.x
+    if: ${{ !failure() && !cancelled() && (inputs.series == 'all' || inputs.series == '1.20.x') }}
     needs: [series-1-19]
     uses: ./.github/workflows/build-series.yml
     with:
@@ -71,6 +88,7 @@ jobs:
 
   series-1-21:
     name: 1.21.x
+    if: ${{ !failure() && !cancelled() && (inputs.series == 'all' || inputs.series == '1.21.x') }}
     needs: [series-1-20]
     uses: ./.github/workflows/build-series.yml
     with:
@@ -93,6 +111,7 @@ jobs:
 
   series-26:
     name: 26.x
+    if: ${{ !failure() && !cancelled() && (inputs.series == 'all' || inputs.series == '26.x') }}
     needs: [series-1-21]
     uses: ./.github/workflows/build-series.yml
     with:
@@ -109,7 +128,7 @@ jobs:
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && inputs.series == 'all'
     needs: [series-26]
     runs-on: ubuntu-latest
     permissions:

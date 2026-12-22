@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.cull;
 
+import com.crestlauncher.nullengine.render.GameCompat;
 import com.crestlauncher.nullengine.render.CameraCompat;
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.render.FrameState;
@@ -42,7 +43,7 @@ public final class NametagCullHelper {
             camZ = FrameState.camZ();
             limitSq = FrameState.maxNametagDistSq();
         } else {
-            Vec3 camera = CameraCompat.position(mc.gameRenderer.getMainCamera());
+            Vec3 camera = CameraCompat.position(GameCompat.mainCamera(mc));
             camX = camera.x;
             camY = camera.y;
             camZ = camera.z;

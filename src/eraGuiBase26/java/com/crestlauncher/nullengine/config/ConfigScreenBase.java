@@ -1,5 +1,6 @@
 package com.crestlauncher.nullengine.config;
 
+import com.crestlauncher.nullengine.render.GameCompat;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -19,7 +20,7 @@ public abstract class ConfigScreenBase extends Screen {
     /** Switches to another screen (single place to adapt if Mojang renames setScreen). */
     protected final void showScreen(Screen next) {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(next);
+            GameCompat.setScreen(this.minecraft, next);
         }
     }
 
