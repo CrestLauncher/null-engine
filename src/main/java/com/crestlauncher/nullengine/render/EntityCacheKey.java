@@ -15,67 +15,18 @@ import net.minecraft.world.item.ItemStack;
  * {@link #setForItemFrame}. Only cache misses call {@link #copy()} to store
  * an immutable key in the LRU map. Avoids {@code Objects.hash} varargs and
  * per-frame boxing.
+ *
+ * <p>Era-varying accessors (item tag vs components, armor-stand flag names,
+ * {@code Rotations} accessors) go through {@link EntityKeyAccess} direct
+ * calls — never reflection-by-name, which Loom does not remap into
+ * production (pre-26.x) jars and which therefore silently collapsed
+ * differently posed/dyed/equipped stands onto one key.
  */
 public final class EntityCacheKey {
     private static final EquipmentSlot[] ARMOR_STAND_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
             EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
     };
-
-    // shortcut: getTag() (<=1.20.4) vs getComponents() (1.20.5+) via reflection
-    // so one source compiles on both eras; upgrade to per-era sources if profiling shows cost.
-    private static final java.lang.reflect.Method STACK_TAG = lookupMethod("getTag");
-    private static final java.lang.reflect.Method STACK_COMPONENTS = lookupMethod("getComponents");
-
-    private static java.lang.reflect.Method lookupMethod(String name) {
-        try {
-            return ItemStack.class.getMethod(name);
-        } catch (NoSuchMethodException e) {
-            return null;
-        }
-    }
-
-    // shortcut: isShowArms()/isNoBasePlate() (<=1.21.1) renamed/inverted
-    // (showArms()/showBasePlate(), 1.21.2+); reflective lookups so one
-    // source compiles on both eras.
-    private static final java.lang.reflect.Method SHOW_ARMS = lookupStandMethod("isShowArms", "showArms");
-    private static final java.lang.reflect.Method IS_NO_BASE_PLATE = lookupStandMethod("isNoBasePlate");
-    private static final java.lang.reflect.Method SHOW_BASE_PLATE = lookupStandMethod("showBasePlate");
-
-    private static java.lang.reflect.Method lookupStandMethod(String... names) {
-        for (String name : names) {
-            try {
-                return ArmorStand.class.getMethod(name);
-            } catch (NoSuchMethodException ignored) {
-            }
-        }
-        return null;
-    }
-
-    private static boolean showArms(ArmorStand stand) {
-        if (SHOW_ARMS == null) {
-            return false;
-        }
-        try {
-            return (Boolean) SHOW_ARMS.invoke(stand);
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
-    }
-
-    private static boolean noBasePlate(ArmorStand stand) {
-        try {
-            if (IS_NO_BASE_PLATE != null) {
-                return (Boolean) IS_NO_BASE_PLATE.invoke(stand);
-            }
-            if (SHOW_BASE_PLATE != null) {
-                return !(Boolean) SHOW_BASE_PLATE.invoke(stand);
-            }
-        } catch (ReflectiveOperationException e) {
-            // fall through to default
-        }
-        return false;
-    }
 
     private Class<?> entityClass;
     private int flags;
@@ -88,8 +39,9 @@ public final class EntityCacheKey {
     private EntityCacheKey() {
     }
 
-    private EntityCacheKey(Class<?> entityClass, int flags, int packedLight,
-                           int yawQuantized, int poseHash, int equipmentHash, int hash) {
+    // Package-private for unit tests (same-package test constructs keys from parts).
+    EntityCacheKey(Class<?> entityClass, int flags, int packedLight,
+                   int yawQuantized, int poseHash, int equipmentHash, int hash) {
         this.entityClass = entityClass;
         this.flags = flags;
         this.packedLight = packedLight;
@@ -111,10 +63,10 @@ public final class EntityCacheKey {
 
     public EntityCacheKey setForArmorStand(ArmorStand stand, int packedLight) {
         int f = (stand.isSmall() ? 1 : 0)
-                | (showArms(stand) ? 2 : 0)
-                | (noBasePlate(stand) ? 4 : 0)
+                | (EntityKeyAccess.showArms(stand) ? 2 : 0)
+                | (EntityKeyAccess.noBasePlate(stand) ? 4 : 0)
                 | (stand.isMarker() ? 8 : 0);
-        int yawQ = Math.round(stand.getYRot() * 4.0f);
+        int yawQ = CacheKeyMath.yawQuantized(stand.getYRot());
         int pose = 17;
         pose = mixRotation(pose, stand.getHeadPose());
         pose = mixRotation(pose, stand.getBodyPose());
@@ -145,48 +97,13 @@ public final class EntityCacheKey {
         this.yawQuantized = yawQ;
         this.poseHash = poseHash;
         this.equipmentHash = equipmentHash;
-        int h = cls.hashCode();
-        h = 31 * h + flags;
-        h = 31 * h + packedLight;
-        h = 31 * h + yawQ;
-        h = 31 * h + poseHash;
-        h = 31 * h + equipmentHash;
-        this.hash = h;
+        this.hash = CacheKeyMath.combine(cls.hashCode(), flags, packedLight, yawQ, poseHash, equipmentHash);
         return this;
     }
 
-    // shortcut: Rotations.getX/Y/Z() (<=1.21.4) renamed x()/y()/z() in
-    // 1.21.5 (now a record); reflective lookup keeps one source for both.
-    private static final java.lang.reflect.Method ROT_X = lookupRotationMethod("getX", "x");
-    private static final java.lang.reflect.Method ROT_Y = lookupRotationMethod("getY", "y");
-    private static final java.lang.reflect.Method ROT_Z = lookupRotationMethod("getZ", "z");
-
-    private static java.lang.reflect.Method lookupRotationMethod(String... names) {
-        for (String name : names) {
-            try {
-                return Rotations.class.getMethod(name);
-            } catch (NoSuchMethodException ignored) {
-            }
-        }
-        return null;
-    }
-
     private static int mixRotation(int acc, Rotations r) {
-        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_X, r));
-        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_Y, r));
-        acc = 31 * acc + Float.floatToRawIntBits(rotationValue(ROT_Z, r));
-        return acc;
-    }
-
-    private static float rotationValue(java.lang.reflect.Method method, Rotations r) {
-        if (method == null) {
-            return 0.0f;
-        }
-        try {
-            return (Float) method.invoke(r);
-        } catch (ReflectiveOperationException e) {
-            return 0.0f;
-        }
+        return CacheKeyMath.mixRotation(acc,
+                EntityKeyAccess.rotX(r), EntityKeyAccess.rotY(r), EntityKeyAccess.rotZ(r));
     }
 
     private static int hashItemStack(ItemStack stack) {
@@ -196,26 +113,8 @@ public final class EntityCacheKey {
         // Identity hash instead of registry id: BuiltInRegistries only
         // exists on 1.19.3+ (cache is in-memory only, cross-restart
         // stability not required; item singletons keep identity stable per run).
-        int h = System.identityHashCode(stack.getItem());
-        h = 31 * h + stack.getDamageValue();
-        h = 31 * h + (stack.hasFoil() ? 1 : 0);
-        Object tagLike = invokeTag(stack);
-        if (tagLike != null) {
-            h = 31 * h + tagLike.hashCode();
-        }
-        return h;
-    }
-
-    private static Object invokeTag(ItemStack stack) {
-        java.lang.reflect.Method method = STACK_TAG != null ? STACK_TAG : STACK_COMPONENTS;
-        if (method == null) {
-            return null;
-        }
-        try {
-            return method.invoke(stack);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
+        return CacheKeyMath.hashItem(System.identityHashCode(stack.getItem()),
+                stack.getDamageValue(), stack.hasFoil(), EntityKeyAccess.tagHash(stack));
     }
 
     @Override

@@ -62,6 +62,15 @@ def isNames121 = mcAtLeast(1, 21, 11)                              // 1.21.11+: 
 sourceSets.main.java.srcDir isNames121 ? 'src/eraNames121/java' : 'src/eraNames/java'
 // 26.2 moved screens to Gui and renamed GameRenderer.getMainCamera() (GameCompat).
 sourceSets.main.java.srcDir mcAtLeast(26, 2, 0) ? 'src/eraGame262/java' : 'src/eraGame/java'
+// EntityCacheKey direct-call era (EntityKeyAccess in src/main is the <=1.20.4 copy):
+// getTag->getComponents (1.20.5), ArmorStand is*->show* (1.21.2), Rotations get*->record (1.21.5).
+if (mcAtLeast(1, 21, 5)) {
+    sourceSets.main.java.srcDir 'src/eraKey165/java'
+} else if (mcAtLeast(1, 21, 2)) {
+    sourceSets.main.java.srcDir 'src/eraKey162/java'
+} else if (mcAtLeast(1, 20, 5)) {
+    sourceSets.main.java.srcDir 'src/eraKey1205/java'
+}
 
 // Config screen: eraGui holds the screen itself; the base class differs on 26.1+
 // (GuiGraphics -> GuiGraphicsExtractor, render -> extractRenderState).
