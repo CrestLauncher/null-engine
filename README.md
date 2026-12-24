@@ -65,9 +65,16 @@ Install the JAR matching your Minecraft version from the release zip (`1.17.x.zi
 | `maxCacheMemoryMb` | `64` | Soft VRAM cap (MiB) for cached GPU buffers with LRU eviction |
 | `fastEntityTransforms` | `false` | LRU cache for nametag text widths |
 | `entityAnimLodDistance` | `0.0` | Distance beyond which far moving entities snap sub-tick interpolation (`0` = off) |
+| `asyncOcclusion` | `true` | Snapshot-on-main-thread / raycast-on-worker occlusion (EntityCulling absent only) |
+| `tickCulling` | `false` | Opt-in: freeze animation sampling for far eligible entities (never skips entity ticks; players/vehicles/passengers/projectiles/bosses/named/glowing exempt) |
+| `tickCullingDistance` | `0.0` | Tick-culling distance; `0` falls back to `entityAnimLodDistance` |
+| `lodDistances` | `{}` | Per-type LOD distances by type id, e.g. `{"minecraft:zombie": 32.0}` |
+| `lodWhitelist` | `[]` | Type ids exempt from tick/animation LOD and per-type overrides |
+| `frameGovernor` | `false` | Opt-in: auto-scale LOD distances toward `governorTargetMs` (runtime-only, never overwrites saved settings) |
+| `governorTargetMs` | `16.7` | Governor target frame time in ms |
 | `benchStats` | `false` | Log `[bench]` cull and cache counters every 10 seconds |
 
-> **Using EntityCulling or Iris?** If **EntityCulling** is installed, leave `occlusion` **OFF** to avoid double raycast overhead. If an **Iris/Oculus** shader pack is active, custom GPU caching automatically pauses to keep shaders rendering properly.
+> **Using EntityCulling or Iris?** If **EntityCulling** is installed, NULL Engine's occlusion and tick culling are **disabled at runtime automatically** (whatever the config says; saved settings are kept, and the config screen labels the toggle). If an **Iris/Oculus** shader pack is active, custom GPU caching automatically pauses to keep shaders rendering properly.
 
 ---
 
@@ -86,7 +93,7 @@ GitHub Actions (`.github/workflows/build.yml` + `build-series.yml`) builds **asc
 | `1.21.x` | `1.21` – `1.21.11` | 21 | Yes |
 | `26.x` | `26.1` – `26.4.1` | 25 | Yes |
 
-*(On `1.21.5+`, custom `VertexBuffer` caching is stubbed out while distance, subpixel, occlusion, nametag, particle, and shadow gates remain active where supported by the renderer.)*
+*(On `1.21.5`–`1.21.8`, cached rendering uses the GpuBuffer/RenderPass API; on `1.21.9+`/`26.x` the submit-node pipeline has no stable caching hook yet, so cached rendering falls back to vanilla there while distance, subpixel, occlusion, nametag, particle, and shadow gates remain active. See `docs/BUNDLE.md` and `docs/TESTING.md`.)*
 
 ---
 

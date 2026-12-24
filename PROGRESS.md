@@ -1,22 +1,22 @@
 # NULL Engine — progress
 
-Updated after each task. Commit after each task when git is available.
-
 ## Done
-- (start) Read README.md, CLEANROOM.md, docs/ENGINE.md, build.gradle, src/main + src/era* layout. No prior PROGRESS.md.
+- Task 1 — Cache keys: confirmed reflection-by-name (`getMethod("getTag")` etc.) is not remapped into pre-26.x release jars (lookups silently null/false → posed/dyed/equipped stands shared keys). Replaced with direct per-era `EntityKeyAccess` (main ≤1.20.4, eraKey1205, eraKey162, eraKey165) wired in build.gradle; pure mixing in `CacheKeyMath`. Tests: `EntityCacheKeyTest` (pose/dye/equipment differ, identical share, yaw quantization — one bounds assertion fixed after first CI run).
+- Task 2 — `RenderCompat.suppressedByEntityCulling()` runtime-disables NULL occlusion (shouldRender mixin) and tick culling (Task 4 path) when EntityCulling is loaded, whatever the config says; saved config untouched. Both config screens label the toggle "Occlusion (EntityCulling)" with an explanatory tooltip. Client log line added.
+- Task 3 — Async occlusion (`AsyncOcclusion`): render thread snapshots sample points + sorted occluder voxels (`OcclusionRay.snapshotOccluders`), single daemon worker raycasts the immutable snapshot via pure `CullMath.segmentOccludedByVoxels` (no level access, no shared scratch). Fail-open while in flight/unsure; brief reuse via cacheTicks + camera/entity movement checks; per-frame ray budget still applies; worker shut down in `clearAllCaches`. Sync path kept when `asyncOcclusion=false`. Tests in `CullMathTest`.
+- Task 4 — Tick/animation culling + per-type LOD (opt-in, default off): pure `LodPolicy` (per-type override, whitelist, built-in boss exemption) + MC-side `EntityLod`. Exempts players, vehicles, passengers, projectiles, bosses, named, glowing, whitelisted types; suppressed under EntityCulling. `Entity.tick()` is never skipped (would desync) — far eligible entities render with partialTick=0 animation sampling (era120/eraPre193 dispatcher mixins), xyz interpolation unchanged so positions don't snap. Per-type `lodDistances` also override the shouldRender distance cull on all eras; `lodWhitelist` is JSON-only. Tests: `LodPolicyTest`. Note: animation snap is not wired on 1.21.2+ (partialTick is baked into render-state extraction there) — distance LOD still applies via shouldRender.
+- Task 5 — Frame-time governor (opt-in, default off): pure `FrameTimeGovernor` (EMA smoothing, ±12% hysteresis, step clamp, multiplier ∈ [0.4, 1.6]); `FrameState` feeds world-frame intervals and scales entity/anim/per-type LOD distances at runtime only — saved settings are never overwritten. Config-screen toggles added (main + eraGui). Tests: `FrameTimeGovernorTest`.
+- Task 6 — Cached rendering 1.21.5–1.21.8: era165 `CachedGeometry` now uploads MeshData into persistent GpuBuffers and draws via RenderPass (RenderType pipeline via `getRenderPipeline()`, default uniforms, per-draw DynamicTransforms, Sampler0/1 from RenderSystem shader textures); era165 recorder `bakeAndUpload` uses it; instancing falls back to per-instance draws. Iris/shader fallback unchanged. **Submit era (1.21.9+/26.x) remains stubbed**: submit-node API (`EntityRenderer.submit`/`SubmitNodeCollector`) has no stable recording hook and changes again in 26.2+ — documented in eraSub CachedGeometry; vanilla always runs there.
+- Task 7 — `docs/BUNDLE.md`: pinned Sodium/Lithium/FerriteCore/ImmediatelyFast/ModernFix(+mVUS fork)/EntityCulling per representative MC version, verified against official Modrinth listings (entityculling slug), gaps marked (ModernFix upstream 1.21.5–1.21.11 & 26.2–26.4.1, ImmediatelyFast/ModernFix on 1.17.1), official sources + licenses listed.
+- Task 8 — `docs/TESTING.md`: exact release-jar armor-stand steps (1.20.1 commands, live dye/pose change checks, bench log) and vanilla vs bundle vs bundle+NULL identical-scene protocol (avg FPS / 1% lows / frame-time percentiles, interleaved repeats).
 
-## In progress
-- Task 1: Cache keys — remove reflection from EntityCacheKey, per-era direct calls, tests.
+## CI verification (GitHub Actions, per user instruction — no local downloads)
+- Task 1 1.20.x + 26.x runs: compiled all versions; only failure was one wrong yaw-test bound (fixed in 0532cda).
+- Task 2/3 1.20.x runs: zero compile errors; failed only on that same pre-fix test.
+- Final verification runs dispatched at HEAD for 1.20.x / 1.21.x / 26.x after Task 6 — see run list in git history / Actions tab. (1.21.x run also covers the Task 6 era165 compile.)
 
-## Remaining
-- Task 2: EntityCulling loaded => runtime-disable NULL occlusion + tick culling; show in config screen.
-- Task 3: Async occlusion (snapshot main thread, raycast worker), no unsafe world access/shared scratch, brief reuse, fail-open, clean shutdown.
-- Task 4: Tick culling + per-type LOD (opt-in), exemptions (players/vehicles/passengers/projectiles/bosses/named/glowing), per-type distances + whitelist, no position snap/desync.
-- Task 5: Frame-time governor (opt-in), target frame time, limits/smoothing/hysteresis, never overwrites saved settings.
-- Task 6: Cached rendering 1.21.5+ incl. 26.x using current rendering API; keep shader fallback.
-- Task 7: docs/BUNDLE.md compatible pinned bundle per MC version (official sources, licenses, gaps marked).
-- Task 8: Testing guide (armor-stand release-jar check; vanilla vs bundle vs bundle+NULL identical scenes, avg FPS / 1% lows / frame times).
-
-## Unverified / blocked
-- Local JDK is 25 only; oldest series (1.17–1.19, Java 16/17 + old Loom/Gradle) may not build locally — CI is source of truth there.
-- No in-game testing done in this run; anything needing a running client is listed as unverified.
+## Remaining / unverified
+- In-game: everything visual — Task 6 era165 draw correctness (texture/uniform binding), async occlusion timing feel, governor behaviour, per-type LOD pop-in. Use docs/TESTING.md.
+- Oldest series (1.17.x–1.19.x) NOT re-run in this session (only Task 1-era code paths touched them: EntityKeyAccess legacy copy + EntityLod boss/projectile imports). CI `all` run recommended before release.
+- Submit-era (1.21.9+/26.x) cached rendering: blocked as documented in Task 6.
+- BlockEntityCacheKey (eraOld) still uses reflection-by-name for sign text — same class of bug as Task 1, left untouched (out of stated scope), candidate follow-up.
