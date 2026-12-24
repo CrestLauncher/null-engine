@@ -1,15 +1,14 @@
 package com.crestlauncher.nullengine.render;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderTarget;
 import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -91,11 +90,11 @@ public final class CachedGeometry implements AutoCloseable {
         GpuBuffer vb = RenderSystem.getDevice().createBuffer(
                 () -> "nullengine cached vertices", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST,
                 vertexBytes.remaining());
-        encoder.writeBuffer(vb.slice(0, vertexBytes.remaining()), vertexBytes);
+        encoder.writeToBuffer(vb, vertexBytes, 0);
         GpuBuffer ib = RenderSystem.getDevice().createBuffer(
                 () -> "nullengine cached indexes", GpuBuffer.USAGE_INDEX | GpuBuffer.USAGE_COPY_DST,
                 indexBytes.remaining());
-        encoder.writeBuffer(ib.slice(0, indexBytes.remaining()), indexBytes);
+        encoder.writeToBuffer(ib, indexBytes, 0);
         long bytes = (long) vertexBytes.remaining() + indexBytes.remaining();
         return new CachedGeometry(renderType, vb, ib, state.indexType(), state.indexCount(), bytes);
     }
@@ -126,10 +125,11 @@ public final class CachedGeometry implements AutoCloseable {
         if (closed || indexCount <= 0) {
             return;
         }
-        RenderPipeline pipeline = renderType.getRenderPipeline();
+        RenderPipeline pipeline = renderType.pipeline();
         RenderTarget target = Minecraft.getInstance().getMainRenderTarget();
-        GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
-                .writeTransform(modelView, COLOR_MODULATOR, MODEL_OFFSET, TEXTURE_MATRIX);
+        var dynamicTransforms = RenderSystem.getDynamicUniforms()
+                .writeTransform(modelView, COLOR_MODULATOR, MODEL_OFFSET, TEXTURE_MATRIX,
+                        RenderSystem.getShaderLineWidth());
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 target.getColorTexture(), OptionalInt.empty(),
                 target.getDepthTexture(), OptionalDouble.empty())) {
@@ -144,7 +144,7 @@ public final class CachedGeometry implements AutoCloseable {
             }
             pass.setVertexBuffer(0, vertexBuffer);
             pass.setIndexBuffer(indexBuffer, indexType);
-            pass.drawIndexed(0, indexCount);
+            pass.drawIndexed(0, 0, indexCount, 1);
         }
     }
 
