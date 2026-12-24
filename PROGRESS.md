@@ -16,7 +16,7 @@ Correction: an earlier version of this section wrongly reported green runs — t
 - EntityLod boss imports (`Wither` package differs per era) broke 1.20.x/26.x compile — fixed ce91ece (type-id exemption instead of class checks).
 - LodPolicyTest `typeIdNormalization` failed on every series: description IDs are dot-form (`entity.minecraft.zombie` → `minecraft.zombie`), test/config expected colon-form. Fixed in LodPolicy.typeId (strip `entity.`, first dot → colon) — this was a real bug: per-type config keys would never have matched.
 - era165 GpuBuffer attempt failed compile on 1.21.5–1.21.8 (see Task 6) — reverted to stub (37ecb00).
-- Final verification dispatched at the LodPolicy fix commit for 1.20.x / 1.21.x / 26.x — results recorded in the commit after those runs.
+- **Final verification at aae593e: 1.20.x ✓ (run 51598594584), 26.x ✓ (51598609301), 1.21.x ✓ (51599882951, after one re-run for a Maven Central resolution flake).** Exit codes read directly from `gh run watch --exit-status` with no pipe (the earlier false-green came from piping through `tail`).
 
 ## Remaining / unverified
 - In-game: everything visual — Task 6 era165 draw correctness (texture/uniform binding), async occlusion timing feel, governor behaviour, per-type LOD pop-in. Use docs/TESTING.md.
