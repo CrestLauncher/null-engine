@@ -14,6 +14,12 @@ import java.nio.FloatBuffer;
  *
  * <p>shortcut: upgrade path is reimplementing upload/draw on
  * GpuBuffer/RenderPipeline when the cached pipeline is ported.
+ * Blocked on this era: entity rendering goes through submit nodes
+ * ({@code EntityRenderer.submit} + {@code SubmitNodeCollector}) instead
+ * of an immediate {@code MultiBufferSource} draw, and that API changes
+ * again in 26.2+, so there is no stable recording/draw hook to cache
+ * through yet. Vanilla rendering always runs here (shader fallback and
+ * all culling gates are unaffected).
  */
 public final class CachedGeometry implements AutoCloseable {
     private CachedGeometry() {
