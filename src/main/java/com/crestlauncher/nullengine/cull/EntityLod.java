@@ -4,8 +4,6 @@ import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.render.FrameState;
 import com.crestlauncher.nullengine.render.RenderCompat;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.boss.wither.Wither;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 
@@ -47,9 +45,10 @@ public final class EntityLod {
     }
 
     public static boolean isExempt(Entity entity, Config cfg) {
+        // Bosses (ender dragon/wither) are covered by the built-in type-id
+        // exemption below — their entity classes move packages between eras.
         if (entity instanceof Player || entity.isVehicle() || entity.isPassenger()
                 || entity instanceof Projectile
-                || entity instanceof EnderDragon || entity instanceof Wither
                 || entity.hasCustomName() || entity.isCurrentlyGlowing()) {
             return true;
         }
