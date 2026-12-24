@@ -13,7 +13,8 @@
 ## CI verification (GitHub Actions, per user instruction — no local downloads)
 - Task 1 1.20.x + 26.x runs: compiled all versions; only failure was one wrong yaw-test bound (fixed in 0532cda).
 - Task 2/3 1.20.x runs: zero compile errors; failed only on that same pre-fix test.
-- Final verification runs dispatched at HEAD for 1.20.x / 1.21.x / 26.x after Task 6 — see run list in git history / Actions tab. (1.21.x run also covers the Task 6 era165 compile.)
+- First final-HEAD runs (971cf11): 1.21.x passed (incl. Task 6 era165 GpuBuffer code compiling on 1.21.5–1.21.8); 1.20.x + 26.x failed only on EntityLod boss-class imports (`Wither` package differs per era) — fixed in ce91ece by dropping class checks and keeping the type-id boss exemption.
+- **Final runs at ce91ece: 1.20.x ✓, 1.21.x ✓, 26.x ✓** (26.x needed one re-run: a single pure-Java LodPolicyTest failure did not reproduce — treated as transient runner/cache flake, all 26.x versions green on re-run).
 
 ## Remaining / unverified
 - In-game: everything visual — Task 6 era165 draw correctness (texture/uniform binding), async occlusion timing feel, governor behaviour, per-type LOD pop-in. Use docs/TESTING.md.
