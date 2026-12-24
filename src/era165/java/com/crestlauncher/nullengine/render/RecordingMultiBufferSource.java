@@ -2,7 +2,6 @@ package com.crestlauncher.nullengine.render;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -56,29 +55,11 @@ public final class RecordingMultiBufferSource implements MultiBufferSource {
             discardAll();
             return List.of();
         }
-        // 1.21.5+ GpuBuffer path: upload each finished MeshData into a
-        // persistent GpuBuffer pair (see era165 CachedGeometry.uploadMesh).
-        List<CachedGeometry> result = new java.util.ArrayList<>(builders.size());
-        try {
-            for (Map.Entry<RenderType, BufferBuilder> entry : builders.entrySet()) {
-                MeshData mesh = entry.getValue().build();
-                if (mesh == null) {
-                    continue;
-                }
-                try {
-                    CachedGeometry geom = CachedGeometry.uploadMesh(entry.getKey(), mesh);
-                    if (geom != null) {
-                        result.add(geom);
-                    }
-                } finally {
-                    mesh.close();
-                }
-            }
-        } finally {
-            closeByteBuffers();
-            builders.clear();
-        }
-        return result;
+        // shortcut: GPU caching disabled on 1.21.5+ (VertexBuffer removed in
+        // the GpuBuffer rewrite, see era165 CachedGeometry); recorded meshes
+        // are discarded and callers fall back to vanilla rendering.
+        discardAll();
+        return List.of();
     }
 
     /** Discards all in-flight builders without uploading to the GPU. */

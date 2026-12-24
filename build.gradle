@@ -190,6 +190,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    testLogging {
+        showStandardStreams = true
+    }
 }
 
 // Per-target Java level (CI matrix passes -Pjava_version=16/17/21/25).
