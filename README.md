@@ -93,7 +93,7 @@ GitHub Actions (`.github/workflows/build.yml` + `build-series.yml`) builds **asc
 | `1.21.x` | `1.21` – `1.21.11` | 21 | Yes |
 | `26.x` | `26.1` – `26.4.1` | 25 | Yes |
 
-*(On `1.21.5`–`1.21.8`, cached rendering uses the GpuBuffer/RenderPass API; on `1.21.9+`/`26.x` the submit-node pipeline has no stable caching hook yet, so cached rendering falls back to vanilla there while distance, subpixel, occlusion, nametag, particle, and shadow gates remain active. See `docs/BUNDLE.md` and `docs/TESTING.md`.)*
+*(On `1.21.5+`, custom GPU geometry caching falls back to vanilla rendering (the GpuBuffer/RenderPass and submit-node APIs differ per version and have no stable caching hook yet); distance, subpixel, occlusion, nametag, particle, and shadow gates remain active where supported by the renderer. See `docs/BUNDLE.md` and `docs/TESTING.md`.)*
 
 ---
 

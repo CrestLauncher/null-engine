@@ -21,12 +21,20 @@ public final class LodPolicy {
     private LodPolicy() {
     }
 
-    /** {@code minecraft:zombie} from {@code entity.minecraft.zombie} description ids (all eras). */
+    /**
+     * {@code minecraft:zombie} from {@code entity.minecraft.zombie}
+     * description ids (all eras): strip the {@code entity.} prefix, then
+     * turn the namespace separator dot into the canonical colon. Config
+     * keys ({@code lodDistances}/{@code lodWhitelist}) use the colon form.
+     */
     public static String typeId(String descriptionId) {
         if (descriptionId == null) {
             return "";
         }
-        return descriptionId.startsWith("entity.") ? descriptionId.substring("entity.".length()) : descriptionId;
+        String id = descriptionId.startsWith("entity.")
+                ? descriptionId.substring("entity.".length()) : descriptionId;
+        int dot = id.indexOf('.');
+        return dot >= 0 ? id.substring(0, dot) + ':' + id.substring(dot + 1) : id;
     }
 
     public static boolean isBuiltinExemptType(String typeId) {

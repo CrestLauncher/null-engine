@@ -20,9 +20,7 @@ class LodPolicyTest {
     @Test
     @DisplayName("description id strips the entity. prefix")
     void typeIdNormalization() {
-        String zombie = LodPolicy.typeId("entity.minecraft.zombie");
-        System.out.println("TYPEID_ACTUAL=<" + zombie + ">");
-        assertEquals("minecraft:zombie", zombie, () -> "typeId(zombie desc) returned <" + zombie + ">");
+        assertEquals("minecraft:zombie", LodPolicy.typeId("entity.minecraft.zombie"));
         assertEquals("minecraft:armor_stand", LodPolicy.typeId("entity.minecraft.armor_stand"));
         assertEquals("other_mod:custom", LodPolicy.typeId("other_mod:custom"));
         assertEquals("", LodPolicy.typeId(null));
