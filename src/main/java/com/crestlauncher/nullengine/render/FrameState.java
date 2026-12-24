@@ -1,6 +1,7 @@
 package com.crestlauncher.nullengine.render;
 
 import com.crestlauncher.nullengine.config.Config;
+import com.crestlauncher.nullengine.cull.FrameTimeGovernor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
@@ -41,6 +42,8 @@ public final class FrameState {
 
     /** Runtime LOD-distance multiplier from the frame-time governor (1.0 = off); never persisted. */
     private static double governorMultiplier = 1.0;
+    private static final FrameTimeGovernor GOVERNOR = new FrameTimeGovernor();
+    private static long lastFrameNanos;
 
     private FrameState() {
     }
@@ -62,13 +65,28 @@ public final class FrameState {
         gameTime = (mc.level != null) ? mc.level.getGameTime() : 0L;
         irisShaderActive = RenderCompat.isIrisShaderPackActive();
 
+        // Frame-time governor (opt-in, runtime-only): measure the interval
+        // since the previous world frame and scale LOD distances toward the
+        // target. Saved config values are never modified.
+        long nowNanos = System.nanoTime();
+        if (cfg.frameGovernor && mc.level != null) {
+            if (lastFrameNanos != 0L) {
+                governorMultiplier = GOVERNOR.update(
+                        (nowNanos - lastFrameNanos) / 1_000_000.0, cfg.governorTargetMs);
+            }
+        } else {
+            GOVERNOR.reset();
+            governorMultiplier = 1.0;
+        }
+        lastFrameNanos = nowNanos;
+
         // Precompute squared distance limits once per frame.
-        maxEntityDistSq = sq(cfg.maxEntityDistance);
+        maxEntityDistSq = sq(cfg.maxEntityDistance * governorMultiplier);
         maxNametagDistSq = sq(cfg.maxNametagDistance);
         maxShadowDistSq = sq(cfg.maxShadowDistance);
         maxBlockEntityDistSq = sq(cfg.maxBlockEntityDistance);
         maxParticleDistSq = sq(cfg.maxParticleDistance);
-        animLodDistSq = sq(cfg.entityAnimLodDistance);
+        animLodDistSq = sq(cfg.entityAnimLodDistance * governorMultiplier);
 
         // Precompute branch-free, sqrt-free subpixel projection constant.
         subpixelActive = false;
@@ -102,6 +120,9 @@ public final class FrameState {
         subpixelActive = false;
         subpixelScaleSq = 0.0;
         occlusionRaysRemaining = Integer.MAX_VALUE;
+        GOVERNOR.reset();
+        governorMultiplier = 1.0;
+        lastFrameNanos = 0L;
     }
 
     public static boolean isValid() {

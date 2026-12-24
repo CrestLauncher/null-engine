@@ -61,6 +61,8 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
     private boolean dedupShadows;
     private boolean fastEntityTransforms;
     private boolean benchStats;
+    private boolean tickCulling;
+    private boolean frameGovernor;
 
     public NullEngineConfigScreen(Screen parent) {
         super(Component.literal("NULL Engine"));
@@ -90,6 +92,8 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
         this.dedupShadows = cfg.dedupShadows;
         this.fastEntityTransforms = cfg.fastEntityTransforms;
         this.benchStats = cfg.benchStats;
+        this.tickCulling = cfg.tickCulling;
+        this.frameGovernor = cfg.frameGovernor;
     }
 
     private static int clamp(double value, int min, int max) {
@@ -231,6 +235,15 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
                 () -> benchStats = !benchStats, () -> benchStats);
         y += 22;
 
+        // Row 11: Tick culling | Frame governor
+        addToggle(c1, y, colW, "Tick culling", tickCulling,
+                "Opt-in: far entities freeze animation sampling past the Anim LOD distance (positions still move smoothly). Players/bosses/named/glowing exempt. Disabled if EntityCulling is installed.",
+                () -> tickCulling = !tickCulling, () -> tickCulling);
+        addToggle(c2, y, colW, "Frame governor", frameGovernor,
+                "Opt-in: auto-scales LOD distances toward the target frame time (16.7ms). Runtime only; never overwrites saved settings.",
+                () -> frameGovernor = !frameGovernor, () -> frameGovernor);
+        y += 21;
+
         int viewHeight = Math.max(40, this.height - TOP_PADDING - BOTTOM_RESERVED);
         int contentHeight = y - TOP_PADDING;
         maxScroll = Math.max(0, contentHeight - viewHeight);
@@ -340,6 +353,8 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
             dedupShadows = false;
             fastEntityTransforms = false;
             animLodDistance = 0;
+            tickCulling = false;
+            frameGovernor = false;
             maxOcclusionRaysPerFrame = 128;
         } else if (mode == 1) {
             // Balanced (no distance pop-in)
@@ -360,6 +375,8 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
             dedupShadows = true;
             fastEntityTransforms = true;
             animLodDistance = 0;
+            tickCulling = false;
+            frameGovernor = false;
             maxOcclusionRaysPerFrame = 128;
         } else {
             // Max FPS (distance gates on)
@@ -380,6 +397,8 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
             dedupShadows = true;
             fastEntityTransforms = true;
             animLodDistance = 48;
+            tickCulling = true;
+            frameGovernor = false;
             maxOcclusionRaysPerFrame = 96;
         }
         this.clearWidgets();
@@ -415,6 +434,8 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
         cfg.dedupShadows = dedupShadows;
         cfg.fastEntityTransforms = fastEntityTransforms;
         cfg.benchStats = benchStats;
+        cfg.tickCulling = tickCulling;
+        cfg.frameGovernor = frameGovernor;
         cfg.save();
         if (clearNeeded) {
             NullEngineClient.clearAllCaches();

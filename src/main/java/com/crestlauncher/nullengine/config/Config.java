@@ -238,6 +238,8 @@ public final class Config {
         }
         if (!Double.isFinite(governorTargetMs) || governorTargetMs <= 0.0) {
             governorTargetMs = 16.7;
+        } else {
+            governorTargetMs = Math.max(4.0, Math.min(100.0, governorTargetMs));
         }
     }
 
