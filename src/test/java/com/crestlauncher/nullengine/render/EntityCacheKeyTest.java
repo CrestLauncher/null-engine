@@ -79,7 +79,8 @@ class EntityCacheKeyTest {
     void yawQuantized() {
         assertEquals(0, CacheKeyMath.yawQuantized(0.0f));
         assertEquals(4, CacheKeyMath.yawQuantized(1.0f));
-        assertEquals(CacheKeyMath.yawQuantized(1.1f), CacheKeyMath.yawQuantized(1.24f));
+        assertEquals(CacheKeyMath.yawQuantized(1.1f), CacheKeyMath.yawQuantized(1.12f));
+        assertNotEquals(CacheKeyMath.yawQuantized(1.1f), CacheKeyMath.yawQuantized(1.24f));
         assertNotEquals(CacheKeyMath.yawQuantized(1.0f), CacheKeyMath.yawQuantized(2.0f));
     }
 }
