@@ -177,6 +177,139 @@ public final class OcclusionRay {
         return false;
     }
 
+    /** Max sample points {@link #writeSamplePoints} can emit (center + 8 corners + 4 edge midpoints). */
+    public static final int MAX_SAMPLE_POINTS = 13;
+
+    /**
+     * Writes the same sample points {@link #isBoxOccluded} tests (inset box
+     * center, unique corners, horizontal edge midpoints) as flat xyz triples
+     * starting at {@code out[0]}; {@code out} must hold at least
+     * {@code MAX_SAMPLE_POINTS * 3} doubles. Returns the point count.
+     * Pure math on primitive box bounds — safe to call on the render thread
+     * while snapshotting for {@code AsyncOcclusion}.
+     */
+    public static int writeSamplePoints(AABB box, double[] out) {
+        double minX = box.minX + CORNER_INSET;
+        double minY = box.minY + CORNER_INSET;
+        double minZ = box.minZ + CORNER_INSET;
+        double maxX = box.maxX - CORNER_INSET;
+        double maxY = box.maxY - CORNER_INSET;
+        double maxZ = box.maxZ - CORNER_INSET;
+        boolean flatX = minX >= maxX;
+        boolean flatY = minY >= maxY;
+        boolean flatZ = minZ >= maxZ;
+        if (flatX) minX = maxX = (box.minX + box.maxX) * 0.5;
+        if (flatY) minY = maxY = (box.minY + box.maxY) * 0.5;
+        if (flatZ) minZ = maxZ = (box.minZ + box.maxZ) * 0.5;
+        double midX = (minX + maxX) * 0.5;
+        double midY = (minY + maxY) * 0.5;
+        double midZ = (minZ + maxZ) * 0.5;
+        int n = 0;
+        out[n++] = midX; out[n++] = midY; out[n++] = midZ;
+        if (!(flatX && flatY && flatZ)) {
+            out[n++] = minX; out[n++] = minY; out[n++] = minZ;
+            if (!flatZ) { out[n++] = minX; out[n++] = minY; out[n++] = maxZ; }
+            if (!flatY) {
+                out[n++] = minX; out[n++] = maxY; out[n++] = minZ;
+                if (!flatZ) { out[n++] = minX; out[n++] = maxY; out[n++] = maxZ; }
+            }
+            if (!flatX) {
+                out[n++] = maxX; out[n++] = minY; out[n++] = minZ;
+                if (!flatZ) { out[n++] = maxX; out[n++] = minY; out[n++] = maxZ; }
+                if (!flatY) {
+                    out[n++] = maxX; out[n++] = maxY; out[n++] = minZ;
+                    if (!flatZ) { out[n++] = maxX; out[n++] = maxY; out[n++] = maxZ; }
+                }
+            }
+            if (!flatX) {
+                out[n++] = minX; out[n++] = midY; out[n++] = midZ;
+                out[n++] = maxX; out[n++] = midY; out[n++] = midZ;
+            }
+            if (!flatZ) {
+                out[n++] = midX; out[n++] = midY; out[n++] = minZ;
+                out[n++] = midX; out[n++] = midY; out[n++] = maxZ;
+            }
+        }
+        return n / 3;
+    }
+
+    /**
+     * Render-thread snapshot for async occlusion: walks every sample segment
+     * once, collecting each occluder voxel (packed, sorted, de-duplicated)
+     * into a fresh array the worker can read without touching the level.
+     * Uses the shared scratch pos — render thread only, never call off-thread.
+     */
+    public static long[] snapshotOccluders(Level level, double camX, double camY, double camZ,
+                                           double[] points, int pointCount) {
+        it.unimi.dsi.fastutil.longs.LongArrayList hits = new it.unimi.dsi.fastutil.longs.LongArrayList();
+        for (int p = 0; p < pointCount; p++) {
+            collectSegment(level, camX, camY, camZ,
+                    points[p * 3], points[p * 3 + 1], points[p * 3 + 2], hits);
+        }
+        long[] sorted = hits.toLongArray();
+        java.util.Arrays.sort(sorted);
+        int unique = 0;
+        for (int i = 0; i < sorted.length; i++) {
+            if (unique == 0 || sorted[i] != sorted[unique - 1]) {
+                sorted[unique++] = sorted[i];
+            }
+        }
+        return unique == sorted.length ? sorted : java.util.Arrays.copyOf(sorted, unique);
+    }
+
+    private static void collectSegment(Level level, double ox, double oy, double oz,
+                                       double tx, double ty, double tz,
+                                       it.unimi.dsi.fastutil.longs.LongArrayList hits) {
+        double dx = tx - ox;
+        double dy = ty - oy;
+        double dz = tz - oz;
+        if (dx == 0.0 && dy == 0.0 && dz == 0.0) {
+            return;
+        }
+        int x = (int) Math.floor(ox);
+        int y = (int) Math.floor(oy);
+        int z = (int) Math.floor(oz);
+        int stepX = dx > 0 ? 1 : -1;
+        int stepY = dy > 0 ? 1 : -1;
+        int stepZ = dz > 0 ? 1 : -1;
+        double tDeltaX = dx == 0.0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dx);
+        double tDeltaY = dy == 0.0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dy);
+        double tDeltaZ = dz == 0.0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dz);
+        double tMaxX = tDeltaX == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
+                : (stepX > 0 ? (x + 1.0 - ox) : (ox - x)) * tDeltaX;
+        double tMaxY = tDeltaY == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
+                : (stepY > 0 ? (y + 1.0 - oy) : (oy - y)) * tDeltaY;
+        double tMaxZ = tDeltaZ == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
+                : (stepZ > 0 ? (z + 1.0 - oz) : (oz - z)) * tDeltaZ;
+        SCRATCH_POS.set(x, y, z);
+        if (isOccluder(level, SCRATCH_POS)) {
+            hits.add(CullMath.packVoxel(x, y, z));
+        }
+        for (int i = 0; i < MAX_STEPS; i++) {
+            double t;
+            if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+                x += stepX;
+                t = tMaxX;
+                tMaxX += tDeltaX;
+            } else if (tMaxY <= tMaxZ) {
+                y += stepY;
+                t = tMaxY;
+                tMaxY += tDeltaY;
+            } else {
+                z += stepZ;
+                t = tMaxZ;
+                tMaxZ += tDeltaZ;
+            }
+            if (t >= 1.0 - END_EPSILON) {
+                return;
+            }
+            SCRATCH_POS.set(x, y, z);
+            if (isOccluder(level, SCRATCH_POS)) {
+                hits.add(CullMath.packVoxel(x, y, z));
+            }
+        }
+    }
+
     /**
      * Direct, zero-reflection occlusion test remapped cleanly by Loom in both
      * dev and production Intermediary runtimes across all supported MC eras.

@@ -1,6 +1,8 @@
 package com.crestlauncher.nullengine.cull;
 
+import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.render.FrameState;
+import com.crestlauncher.nullengine.render.RenderCompat;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -47,14 +49,22 @@ public final class OcclusionCache {
                                            double camX, double camY, double camZ,
                                            double entityX, double entityY, double entityZ,
                                            int cacheTicks) {
-        if (level == null || cacheTicks <= 0) {
+        if (level == null) {
+            return false;
+        }
+        long nowTick = FrameState.isValid() ? FrameState.gameTime() : level.getGameTime();
+        // Async path: snapshot here, raycast on the worker (EntityCulling absent only).
+        if (Config.get().asyncOcclusion && !RenderCompat.suppressedByEntityCulling()) {
+            return AsyncOcclusion.isOccluded(level, entityId, box, camX, camY, camZ,
+                    entityX, entityY, entityZ, cacheTicks, nowTick);
+        }
+        if (cacheTicks <= 0) {
             if (!FrameState.tryConsumeOcclusionRay()) {
                 return false;
             }
             return OcclusionRay.isBoxOccluded(level, camX, camY, camZ, box);
         }
 
-        long nowTick = FrameState.isValid() ? FrameState.gameTime() : level.getGameTime();
         if (level != lastLevel) {
             clear();
             lastLevel = level;

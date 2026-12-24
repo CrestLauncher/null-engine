@@ -228,4 +228,81 @@ public final class CullMath {
 
         return true;
     }
+
+    // --- Async occlusion snapshot (worker thread; pure, no shared state) -----
+
+    private static final int SNAPSHOT_MAX_STEPS = 2048;
+
+    /**
+     * Packs a voxel coordinate into one long using the vanilla
+     * {@code BlockPos.asLong} layout (x: 26 bits, z: 26 bits, y: 12 bits), so
+     * main-thread snapshots and worker-thread tests agree without sharing
+     * any mutable object.
+     */
+    public static long packVoxel(int x, int y, int z) {
+        return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF);
+    }
+
+    /**
+     * Worker-thread occlusion test against an immutable sorted snapshot of
+     * occluder voxels (packed with {@link #packVoxel}). Mirrors the
+     * main-thread DDA in {@code OcclusionRay}: the camera voxel never
+     * occludes, the segment endpoint voxel is excluded, and running out of
+     * steps fails open (visible). All state is local — safe on any thread.
+     *
+     * @return true if an occluder voxel sits on the open segment
+     */
+    public static boolean segmentOccludedByVoxels(long[] sortedOccluders, double ox, double oy, double oz,
+                                                  double tx, double ty, double tz) {
+        if (sortedOccluders == null || sortedOccluders.length == 0) {
+            return false;
+        }
+        double dx = tx - ox;
+        double dy = ty - oy;
+        double dz = tz - oz;
+        if (dx == 0.0 && dy == 0.0 && dz == 0.0) {
+            return false;
+        }
+        int x = (int) Math.floor(ox);
+        int y = (int) Math.floor(oy);
+        int z = (int) Math.floor(oz);
+        if (java.util.Arrays.binarySearch(sortedOccluders, packVoxel(x, y, z)) >= 0) {
+            return false; // camera inside a solid block: never cull (matches sync path)
+        }
+        int stepX = dx > 0 ? 1 : -1;
+        int stepY = dy > 0 ? 1 : -1;
+        int stepZ = dz > 0 ? 1 : -1;
+        double tDeltaX = dx == 0.0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dx);
+        double tDeltaY = dy == 0.0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dy);
+        double tDeltaZ = dz == 0.0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / dz);
+        double tMaxX = tDeltaX == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
+                : (stepX > 0 ? (x + 1.0 - ox) : (ox - x)) * tDeltaX;
+        double tMaxY = tDeltaY == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
+                : (stepY > 0 ? (y + 1.0 - oy) : (oy - y)) * tDeltaY;
+        double tMaxZ = tDeltaZ == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY
+                : (stepZ > 0 ? (z + 1.0 - oz) : (oz - z)) * tDeltaZ;
+        for (int i = 0; i < SNAPSHOT_MAX_STEPS; i++) {
+            double t;
+            if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+                x += stepX;
+                t = tMaxX;
+                tMaxX += tDeltaX;
+            } else if (tMaxY <= tMaxZ) {
+                y += stepY;
+                t = tMaxY;
+                tMaxY += tDeltaY;
+            } else {
+                z += stepZ;
+                t = tMaxZ;
+                tMaxZ += tDeltaZ;
+            }
+            if (t >= 1.0 - 1.0e-6) {
+                return false;
+            }
+            if (java.util.Arrays.binarySearch(sortedOccluders, packVoxel(x, y, z)) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

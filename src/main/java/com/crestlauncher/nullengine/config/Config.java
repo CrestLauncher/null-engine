@@ -58,6 +58,15 @@ public final class Config {
     /** Automatically pause CPU occlusion raycasts when hit rate drops below 5% in open scenes. */
     public boolean adaptiveOcclusion = true;
 
+    /**
+     * Async occlusion (used only while {@link #occlusion} is on and
+     * EntityCulling is absent): the render thread snapshots block data along
+     * each candidate ray, a worker thread raycasts the snapshot, and the
+     * entity stays visible until a result lands. Off uses the synchronous
+     * main-thread raycast.
+     */
+    public boolean asyncOcclusion = true;
+
     /** Entity blob shadows beyond this distance are skipped. {@code <= 0} disables. */
     public double maxShadowDistance = 0.0;
 

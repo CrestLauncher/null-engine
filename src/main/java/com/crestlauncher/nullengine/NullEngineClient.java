@@ -2,6 +2,7 @@ package com.crestlauncher.nullengine;
 
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
+import com.crestlauncher.nullengine.cull.AsyncOcclusion;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
 import com.crestlauncher.nullengine.render.EntityRegionCache;
 import com.crestlauncher.nullengine.render.FrameState;
@@ -58,6 +59,7 @@ public final class NullEngineClient implements ClientModInitializer {
         RenderCacheManager.clearAll();
         EntityRegionCache.clear();
         AdaptiveOcclusionGate.reset();
+        AsyncOcclusion.shutdown();
         OcclusionCache.clear();
         NametagTextCache.clear();
     }

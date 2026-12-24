@@ -197,6 +197,45 @@ class CullMathTest {
                 0.0D, 0.0D, 0.0D, 1.0D, 1.0D, 1.0D));
     }
 
+    // --- segmentOccludedByVoxels (async worker path) ------------------------
+
+    private static long[] sorted(long... packed) {
+        java.util.Arrays.sort(packed);
+        return packed;
+    }
+
+    @Test
+    @DisplayName("snapshot: occluder voxel between camera and target hides the segment")
+    void snapshotOccluded() {
+        long[] wall = sorted(CullMath.packVoxel(2, 0, 0));
+        assertTrue(CullMath.segmentOccludedByVoxels(wall, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5));
+        // Empty snapshot and wall off the ray: visible.
+        assertFalse(CullMath.segmentOccludedByVoxels(new long[0], 0.5, 0.5, 0.5, 3.5, 0.5, 0.5));
+        assertFalse(CullMath.segmentOccludedByVoxels(
+                sorted(CullMath.packVoxel(2, 3, 0)), 0.5, 0.5, 0.5, 3.5, 0.5, 0.5));
+    }
+
+    @Test
+    @DisplayName("snapshot: wall beyond the target does not hide it; camera inside solid never culls")
+    void snapshotEndpointAndCameraCell() {
+        // Target voxel itself (3,0,0) is entered before t=1 but the point sits
+        // inside it; a wall strictly beyond the segment end must not count.
+        assertFalse(CullMath.segmentOccludedByVoxels(
+                sorted(CullMath.packVoxel(6, 0, 0)), 0.5, 0.5, 0.5, 3.5, 0.5, 0.5));
+        // Camera voxel occluded (e.g. third-person clip into a wall): fail open.
+        long[] both = sorted(CullMath.packVoxel(0, 0, 0), CullMath.packVoxel(2, 0, 0));
+        assertFalse(CullMath.segmentOccludedByVoxels(both, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5));
+    }
+
+    @Test
+    @DisplayName("packVoxel distinguishes neighbouring voxels including negatives")
+    void packVoxelDistinct() {
+        assertEquals(CullMath.packVoxel(-1, 64, -2), CullMath.packVoxel(-1, 64, -2));
+        assertTrue(CullMath.packVoxel(0, 0, 0) != CullMath.packVoxel(0, 0, 1));
+        assertTrue(CullMath.packVoxel(-5, 10, 7) != CullMath.packVoxel(5, 10, 7));
+        assertTrue(CullMath.packVoxel(1, -64, 1) != CullMath.packVoxel(1, 64, 1));
+    }
+
     @Test
     @DisplayName("touching a face counts as a hit")
     void touchingSurfaceHits() {
