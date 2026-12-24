@@ -1,13 +1,13 @@
 package com.crestlauncher.nullengine.mixin;
 
 import com.crestlauncher.nullengine.config.Config;
+import com.crestlauncher.nullengine.cull.EntityLod;
 import com.crestlauncher.nullengine.render.FrameState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -40,19 +40,16 @@ public abstract class EntityRenderDispatcherRenderMixin {
                                                        MultiBufferSource bufferSource,
                                                        int packedLight, CallbackInfo ci) {
         Config cfg = Config.get();
-        if (!cfg.enabled || cfg.entityAnimLodDistance <= 0.0 || nullengine$inAnimLod
-                || partialTick == 0.0f || entity instanceof Player || entity.hasCustomName()) {
+        if (!cfg.enabled || nullengine$inAnimLod || partialTick == 0.0f) {
             return;
         }
         double camX;
         double camY;
         double camZ;
-        double limitSq;
         if (FrameState.isValid()) {
             camX = FrameState.camX();
             camY = FrameState.camY();
             camZ = FrameState.camZ();
-            limitSq = FrameState.animLodDistSq();
         } else {
             Minecraft mc = Minecraft.getInstance();
             if (mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
@@ -62,21 +59,18 @@ public abstract class EntityRenderDispatcherRenderMixin {
             camX = cam.x;
             camY = cam.y;
             camZ = cam.z;
-            limitSq = cfg.entityAnimLodDistance * cfg.entityAnimLodDistance;
         }
-        if (limitSq > 0.0) {
-            double dx = entity.getX() - camX;
-            double dy = entity.getY() - camY;
-            double dz = entity.getZ() - camZ;
-            if (dx * dx + dy * dy + dz * dz > limitSq) {
-                nullengine$inAnimLod = true;
-                try {
-                    render(entity, x, y, z, yaw, 0.0f, poseStack, bufferSource, packedLight);
-                } finally {
-                    nullengine$inAnimLod = false;
-                }
-                ci.cancel();
+        double dx = entity.getX() - camX;
+        double dy = entity.getY() - camY;
+        double dz = entity.getZ() - camZ;
+        if (EntityLod.shouldSnapAnim(entity, cfg, dx * dx + dy * dy + dz * dz)) {
+            nullengine$inAnimLod = true;
+            try {
+                render(entity, x, y, z, yaw, 0.0f, poseStack, bufferSource, packedLight);
+            } finally {
+                nullengine$inAnimLod = false;
             }
+            ci.cancel();
         }
     }
 }

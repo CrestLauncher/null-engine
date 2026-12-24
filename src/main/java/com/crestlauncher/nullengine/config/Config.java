@@ -136,6 +136,41 @@ public final class Config {
     /** Distance (blocks) beyond which moving entities snap sub-tick interpolation (0 = off / vanilla). */
     public double entityAnimLodDistance = 0.0;
 
+    /**
+     * Opt-in tick/animation culling: beyond {@link #tickCullingDistance}
+     * (or {@link #entityAnimLodDistance} when that is 0) eligible far
+     * entities render with frozen sub-tick animation sampling. Entity
+     * ticks themselves are never skipped, so positions cannot desync.
+     * Players, vehicles, passengers, projectiles, bosses, named and
+     * glowing entities are always exempt, as are {@link #lodWhitelist}
+     * types. Suppressed at runtime while EntityCulling is loaded.
+     */
+    public boolean tickCulling = false;
+
+    /** Distance (blocks) for tick/animation culling; 0 falls back to {@link #entityAnimLodDistance}. */
+    public double tickCullingDistance = 0.0;
+
+    /**
+     * Per-type LOD distances in blocks, keyed by type id
+     * ({@code "minecraft:zombie"}): overrides the global entity distance
+     * and the anim/tick LOD distance for that type. Example:
+     * {@code {"minecraft:zombie": 32.0, "minecraft:armor_stand": 16.0}}.
+     */
+    public java.util.Map<String, Double> lodDistances = new java.util.HashMap<>();
+
+    /** Type ids exempt from tick/animation LOD and per-type overrides (global distance cull still applies). */
+    public java.util.List<String> lodWhitelist = new java.util.ArrayList<>();
+
+    /**
+     * Opt-in frame-time governor: scales LOD distances at runtime toward
+     * {@link #governorTargetMs} (smoothed, hysteresis-banded, clamped).
+     * Runtime-only — it never writes these saved values back to disk.
+     */
+    public boolean frameGovernor = false;
+
+    /** Target frame time (ms) for the governor; clamped to a sane range on load. */
+    public double governorTargetMs = 16.7;
+
     // --- Diagnostics ---
 
     /**
@@ -188,7 +223,22 @@ public final class Config {
         maxBlockEntityDistance = cleanNonNegative(maxBlockEntityDistance);
         maxParticleDistance = cleanNonNegative(maxParticleDistance);
         entityAnimLodDistance = cleanNonNegative(entityAnimLodDistance);
+        tickCullingDistance = cleanNonNegative(tickCullingDistance);
         subpixelThresholdPx = cleanNonNegative(subpixelThresholdPx);
+        if (lodDistances == null) {
+            lodDistances = new java.util.HashMap<>();
+        } else {
+            lodDistances.entrySet().removeIf(e -> e.getKey() == null
+                    || e.getValue() == null || !Double.isFinite(e.getValue()) || e.getValue() < 0.0);
+        }
+        if (lodWhitelist == null) {
+            lodWhitelist = new java.util.ArrayList<>();
+        } else {
+            lodWhitelist.removeIf(s -> s == null || s.isBlank());
+        }
+        if (!Double.isFinite(governorTargetMs) || governorTargetMs <= 0.0) {
+            governorTargetMs = 16.7;
+        }
     }
 
     private static double cleanNonNegative(double value) {

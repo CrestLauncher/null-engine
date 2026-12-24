@@ -39,6 +39,9 @@ public final class FrameState {
 
     private static int occlusionRaysRemaining = Integer.MAX_VALUE;
 
+    /** Runtime LOD-distance multiplier from the frame-time governor (1.0 = off); never persisted. */
+    private static double governorMultiplier = 1.0;
+
     private FrameState() {
     }
 
@@ -127,6 +130,9 @@ public final class FrameState {
     public static double maxBlockEntityDistSq() { return maxBlockEntityDistSq; }
     public static double maxParticleDistSq() { return maxParticleDistSq; }
     public static double animLodDistSq() { return animLodDistSq; }
+
+    /** Current governor multiplier applied to LOD distances (1.0 when the governor is off). */
+    public static double governorMultiplier() { return governorMultiplier; }
 
     /** Consumes one occlusion ray slot from this frame's budget; returns false if exhausted. */
     public static boolean tryConsumeOcclusionRay() {

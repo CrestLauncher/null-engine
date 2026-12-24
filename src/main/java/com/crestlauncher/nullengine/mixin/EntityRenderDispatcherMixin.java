@@ -5,6 +5,7 @@ import com.crestlauncher.nullengine.render.CameraCompat;
 import com.crestlauncher.nullengine.config.Config;
 import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.CullMath;
+import com.crestlauncher.nullengine.cull.EntityLod;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
 import com.crestlauncher.nullengine.render.FrameState;
 import com.crestlauncher.nullengine.render.RenderCompat;
@@ -71,10 +72,14 @@ public abstract class EntityRenderDispatcherMixin {
         double dz = cz - camZ;
         double distSq = dx * dx + dy * dy + dz * dz;
 
-        // 1) Distance (opt-in LOD tier).
+        // 1) Distance (opt-in LOD tier); per-type override replaces the global limit when set.
         double maxDistSq = FrameState.isValid()
                 ? FrameState.maxEntityDistSq()
                 : (cfg.maxEntityDistance > 0.0 ? cfg.maxEntityDistance * cfg.maxEntityDistance : 0.0);
+        double perTypeDistance = EntityLod.perTypeRenderDistance(entity, cfg);
+        if (perTypeDistance > 0.0) {
+            maxDistSq = perTypeDistance * perTypeDistance;
+        }
         if (maxDistSq > 0.0 && distSq > maxDistSq) {
             if (cfg.benchStats) {
                 CullStats.distanceCulled();
