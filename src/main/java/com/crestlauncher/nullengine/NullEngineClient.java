@@ -41,8 +41,9 @@ public final class NullEngineClient implements ClientModInitializer {
         // Free all GPU vertex buffers and caches on resource-pack reload.
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new CacheCleanupListener());
 
-        if (RenderCompat.isEntityCullingLoaded() && Config.get().occlusion) {
-            LOGGER.warn("Both EntityCulling and NULL Engine occlusion are ON — consider turning NULL occlusion OFF to avoid double raycast overhead.");
+        if (RenderCompat.isEntityCullingLoaded()) {
+            LOGGER.info("EntityCulling detected: NULL occlusion and tick culling are disabled at runtime "
+                    + "(config values ignored, saved settings untouched).");
         }
         LOGGER.info("NULL Engine initialised (sodium={}, iris={}, entityculling={}) — Nothing Unnecessary Loaded, Lazily.",
                 RenderCompat.isSodiumLoaded(), RenderCompat.isIrisLoaded(), RenderCompat.isEntityCullingLoaded());

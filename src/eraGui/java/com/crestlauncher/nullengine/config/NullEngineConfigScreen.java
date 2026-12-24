@@ -182,13 +182,16 @@ public class NullEngineConfigScreen extends ConfigScreenBase {
 
         // Row 6: Cache MB | Occlusion (+ EntityCulling warning)
         String occTip = "Skips entities fully hidden behind solid blocks. Keep OFF in open scenes.";
+        String occLabel = "Occlusion";
         if (RenderCompat.isEntityCullingLoaded()) {
-            occTip += " Hint: EntityCulling is installed—leave this OFF to avoid double raycast overhead.";
+            occTip = "DISABLED at runtime: EntityCulling is installed, so NULL occlusion/tick culling stay "
+                    + "off whatever this toggle says (your saved setting is kept).";
+            occLabel = "Occlusion (EntityCulling)";
         }
         addSlider(c1, y, colW, cacheMemoryMb, 4, MAX_CACHE_MB, "Cache MB", "MB",
                 "Soft GPU memory limit for cached meshes. Oldest unused meshes are freed automatically.",
                 v -> cacheMemoryMb = v);
-        addToggle(c2, y, colW, "Occlusion", occlusion, occTip,
+        addToggle(c2, y, colW, occLabel, occlusion, occTip,
                 () -> occlusion = !occlusion, () -> occlusion);
         y += 21;
 

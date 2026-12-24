@@ -66,6 +66,15 @@ public final class RenderCompat {
     }
 
     /**
+     * True when EntityCulling is loaded: by policy NULL's occlusion and tick
+     * culling are disabled at runtime (whatever the config says) to avoid
+     * double raycasts/tick work. Saved config values are left untouched.
+     */
+    public static boolean suppressedByEntityCulling() {
+        return ENTITY_CULLING_LOADED;
+    }
+
+    /**
      * Returns {@code true} if an Iris shader pack is currently active.
      * Fails safe to {@code false} if Iris is absent or reflection failed.
      */

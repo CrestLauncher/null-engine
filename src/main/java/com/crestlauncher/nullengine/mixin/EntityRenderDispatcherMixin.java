@@ -7,6 +7,7 @@ import com.crestlauncher.nullengine.cull.AdaptiveOcclusionGate;
 import com.crestlauncher.nullengine.cull.CullMath;
 import com.crestlauncher.nullengine.cull.OcclusionCache;
 import com.crestlauncher.nullengine.render.FrameState;
+import com.crestlauncher.nullengine.render.RenderCompat;
 import com.crestlauncher.nullengine.render.VersionCompat;
 import com.crestlauncher.nullengine.stats.CullStats;
 import net.minecraft.client.Minecraft;
@@ -102,7 +103,8 @@ public abstract class EntityRenderDispatcherMixin {
         }
 
         // 3) Occlusion (opt-in): AABB corners/edges + primitive tick cache + per-frame ray budget.
-        if (cfg.occlusion && mc.level != null && distSq > 144.0
+        // EntityCulling loaded => NULL occlusion stays off at runtime, whatever the config says.
+        if (cfg.occlusion && !RenderCompat.suppressedByEntityCulling() && mc.level != null && distSq > 144.0
                 && entity.getBbWidth() <= 4.0 && entity.getBbHeight() <= 4.0) {
             long gameTime = FrameState.isValid() ? FrameState.gameTime() : mc.level.getGameTime();
             if (!cfg.adaptiveOcclusion || AdaptiveOcclusionGate.shouldProbe(gameTime)) {
